@@ -10,6 +10,9 @@ export interface HeaderSearchHandle {
 
 interface Props {
   className?: string;
+  /** Unique id for the input; needed when more than one search field is on the page. */
+  id?: string;
+  autoFocus?: boolean;
   /** Show the "/" shortcut hint (desktop only). */
   showShortcut?: boolean;
   onSubmitted?: () => void;
@@ -21,7 +24,7 @@ interface Props {
  * JavaScript loads; once hydrated it navigates client-side.
  */
 export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function HeaderSearch(
-  { className, showShortcut, onSubmitted, onEscape },
+  { className, id = 'site-search', autoFocus, showShortcut, onSubmitted, onEscape },
   ref
 ) {
   const router = useRouter();
@@ -72,12 +75,13 @@ export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function Heade
       )}
     >
       <Search className="size-4 shrink-0 text-ink-2" aria-hidden />
-      <label className="sr-only" htmlFor="site-search">
+      <label className="sr-only" htmlFor={id}>
         Search the library
       </label>
       <input
         ref={inputRef}
-        id="site-search"
+        id={id}
+        autoFocus={autoFocus}
         name="q"
         type="search"
         enterKeyHint="search"

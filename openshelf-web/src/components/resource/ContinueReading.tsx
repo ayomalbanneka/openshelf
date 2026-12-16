@@ -65,7 +65,7 @@ export function ContinueReadingList({
     <ul
       className={cn(
         layout === 'strip'
-          ? 'no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3'
+          ? 'no-scrollbar -mx-4 flex snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3'
           : 'grid grid-cols-1 gap-x-8 border-t border-rule sm:grid-cols-2'
       )}
     >

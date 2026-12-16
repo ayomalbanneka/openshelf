@@ -1,113 +1,107 @@
+import Link from 'next/link';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+
 interface Props {
   currentPage: number;
   totalPages: number;
   onPageChange?: (page: number) => void; // client-side
-  buildUrl?: (page: number) => string; // server-side (anchor links)
+  buildUrl?: (page: number) => string; // server-side (links)
+  className?: string;
 }
 
-export function Pagination({ currentPage, totalPages, onPageChange, buildUrl }: Props) {
+const CELL =
+  'inline-flex min-h-11 min-w-11 pointer-fine:min-h-10 pointer-fine:min-w-10 items-center justify-center rounded-control font-mono text-sm tabular';
+
+function pageList(current: number, total: number) {
+  const pages: (number | 'gap')[] = [];
+  for (let i = 1; i <= total; i++) {
+    if (i === 1 || i === total || Math.abs(i - current) <= 1) pages.push(i);
+    else if (pages[pages.length - 1] !== 'gap') pages.push('gap');
+  }
+  return pages;
+}
+
+export function Pagination({ currentPage, totalPages, onPageChange, buildUrl, className }: Props) {
   if (totalPages <= 1) return null;
 
-  const pages: (number | '...')[] = [];
-  for (let i = 1; i <= totalPages; i++) {
-    if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
-      pages.push(i);
-    } else if (i === currentPage - 2 || i === currentPage + 2) {
-      pages.push('...');
-    }
-  }
-
-  const btnStyle = (active: boolean) =>
-    active
-      ? { backgroundColor: '#2563eb', color: '#fff' }
-      : {
-          border: '1px solid hsl(var(--border))',
-          color: 'hsl(var(--foreground))',
-        };
-
-  const renderPage = (p: number | '...', i: number) => {
-    if (p === '...') {
-      return (
-        <span
-          key={`dots-${i}`}
-          className="px-2 text-sm"
-          style={{ color: 'hsl(var(--muted-foreground))' }}
-        >
-          …
-        </span>
-      );
-    }
-
-    const isActive = p === currentPage;
-    const cls = `h-9 w-9 flex items-center justify-center rounded-lg text-sm font-medium transition-colors`;
-
+  const item = (
+    page: number,
+    children: React.ReactNode,
+    opts: { label?: string; rel?: string } = {}
+  ) => {
+    const active = page === currentPage;
+    const cls = cn(
+      CELL,
+      active ? 'bg-ink text-paper' : 'border border-rule bg-surface text-ink hover:border-ink',
+      opts.label && 'gap-1 px-3 font-sans font-semibold'
+    );
     if (buildUrl) {
       return (
-        <a key={p} href={buildUrl(p)} className={cls} style={btnStyle(isActive)}>
-          {p}
-        </a>
+        <Link
+          href={buildUrl(page)}
+          className={cls}
+          aria-current={active ? 'page' : undefined}
+          aria-label={opts.label ? undefined : `Page ${page}`}
+          rel={opts.rel}
+          scroll
+        >
+          {children}
+        </Link>
       );
     }
-
     return (
-      <button key={p} onClick={() => onPageChange?.(p)} className={cls} style={btnStyle(isActive)}>
-        {p}
+      <button
+        type="button"
+        onClick={() => onPageChange?.(page)}
+        className={cls}
+        aria-current={active ? 'page' : undefined}
+        aria-label={opts.label ? undefined : `Page ${page}`}
+      >
+        {children}
       </button>
     );
   };
 
-  const navCls = `px-3 py-2 rounded-lg text-sm font-medium transition-colors
-    disabled:opacity-30 disabled:cursor-not-allowed`;
-  const navStyle = {
-    border: '1px solid hsl(var(--border))',
-    color: 'hsl(var(--foreground))',
-  };
-
   return (
-    <div className="flex items-center justify-center gap-1.5 pt-4">
-      {buildUrl ? (
-        currentPage > 1 ? (
-          <a href={buildUrl(currentPage - 1)} className={navCls} style={navStyle}>
-            ← Prev
-          </a>
-        ) : (
-          <span className={`${navCls} opacity-30 cursor-not-allowed`} style={navStyle}>
-            ← Prev
-          </span>
-        )
-      ) : (
-        <button
-          onClick={() => onPageChange?.(currentPage - 1)}
-          disabled={currentPage === 1}
-          className={navCls}
-          style={navStyle}
-        >
-          ← Prev
-        </button>
-      )}
-
-      {pages.map((p, i) => renderPage(p, i))}
-
-      {buildUrl ? (
-        currentPage < totalPages ? (
-          <a href={buildUrl(currentPage + 1)} className={navCls} style={navStyle}>
-            Next →
-          </a>
-        ) : (
-          <span className={`${navCls} opacity-30 cursor-not-allowed`} style={navStyle}>
-            Next →
-          </span>
-        )
-      ) : (
-        <button
-          onClick={() => onPageChange?.(currentPage + 1)}
-          disabled={currentPage === totalPages}
-          className={navCls}
-          style={navStyle}
-        >
-          Next →
-        </button>
-      )}
-    </div>
+    <nav aria-label="Pages" className={cn('flex justify-center pt-6', className)}>
+      <ul className="flex flex-wrap items-center gap-1.5">
+        {currentPage > 1 && (
+          <li>
+            {item(
+              currentPage - 1,
+              <>
+                <ChevronLeft className="size-4" aria-hidden />
+                Previous
+              </>,
+              { label: 'Previous', rel: 'prev' }
+            )}
+          </li>
+        )}
+        {pageList(currentPage, totalPages).map((p, i) =>
+          p === 'gap' ? (
+            <li key={`gap-${i}`} aria-hidden className="px-1 text-ink-2 max-sm:hidden">
+              …
+            </li>
+          ) : (
+            <li key={p} className="max-sm:[&:not(:has([aria-current]))]:hidden">
+              {item(p, p)}
+            </li>
+          )
+        )}
+        {currentPage < totalPages && (
+          <li>
+            {item(
+              currentPage + 1,
+              <>
+                Next
+                <ChevronRight className="size-4" aria-hidden />
+              </>,
+              { label: 'Next', rel: 'next' }
+            )}
+          </li>
+        )}
+      </ul>
+    </nav>
   );
 }
