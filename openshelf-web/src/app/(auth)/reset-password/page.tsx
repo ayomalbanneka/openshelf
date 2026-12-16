@@ -1,245 +1,147 @@
 'use client';
-import { useState, useRef, useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { http } from '@/lib/api';
-import { CheckCircle } from 'lucide-react';
 import { getErrorMessage } from '@/lib/errors';
+import { Field, Input } from '@/components/ui/Field';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Spinner } from '@/components/ui/Spinner';
+import { AuthHeader, CodeInput, PasswordInput } from '@/components/auth/AuthParts';
+import { AuthSplit } from '@/components/auth/AuthSplit';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
-import { checkPwned } from '@/lib/hibp';
+import { usePwnedCheck } from '@/components/auth/usePwnedCheck';
 
-export default function ResetPasswordPage() {
-  const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState(['', '', '', '', '', '']);
+type Errors = Partial<Record<'email' | 'code' | 'password', string>>;
+
+/** One form: email (filled in from the previous step), code, new password. */
+function ResetPassword() {
+  const params = useSearchParams();
+  const [email, setEmail] = useState(params.get('email') ?? '');
+  const [code, setCode] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [step, setStep] = useState<'code' | 'password'>('code');
   const [loading, setLoading] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState(false);
-  const [pwned, setPwned] = useState<boolean | undefined>(undefined);
-  const [checking, setChecking] = useState(false);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const [done, setDone] = useState(false);
+  const { pwned, checking } = usePwnedCheck(password);
 
-  const inputStyle = {
-    border: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--background))',
-    color: 'hsl(var(--foreground))',
-  };
-
-  const handleCodeChange = (i: number, val: string) => {
-    if (!/^\d*$/.test(val)) return;
-    const next = [...code];
-    next[i] = val.slice(-1);
-    setCode(next);
-    if (val && i < 5) inputs.current[i + 1]?.focus();
-  };
-
-  const handleKeyDown = (i: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !code[i] && i > 0) {
-      inputs.current[i - 1]?.focus();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted.length === 6) {
-      setCode(pasted.split(''));
-      inputs.current[5]?.focus();
+    const next: Errors = {};
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) next.email = 'Enter the email the code was sent to';
+    if (code.length !== 6) next.code = 'Enter all six digits of the code';
+    if (password.length < 8) next.password = 'Use at least 8 characters';
+    else if (pwned)
+      next.password = 'This password has appeared in a data breach. Choose a different one.';
+    setErrors(next);
+    const first = (['email', 'code', 'password'] as const).find((k) => next[k]);
+    if (first) {
+      document.getElementById(first)?.focus();
+      return;
     }
-  };
 
-  const handleCodeSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!email) {
-      setError('Enter your email');
-      return;
-    }
-    if (code.join('').length < 6) {
-      setError('Enter all 6 digits');
-      return;
-    }
-    setError('');
-    setStep('password');
-  };
-
-  useEffect(() => {
-    if (password.length < 8) {
-      setPwned(undefined);
-      return;
-    }
-    clearTimeout(debounceRef.current);
-    setChecking(true);
-    debounceRef.current = setTimeout(async () => {
-      const result = await checkPwned(password);
-      setPwned(result);
-      setChecking(false);
-    }, 600);
-    return () => clearTimeout(debounceRef.current);
-  }, [password]);
-
-  const handlePasswordSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters');
-      return;
-    }
-    if (pwned) {
-      setError('This password has appeared in data breaches. Please choose a different one.');
-      return;
-    }
-    if (password !== confirm) {
-      setError('Passwords do not match');
-      return;
-    }
     setLoading(true);
     setError('');
     try {
-      await http.post('/auth/reset-password', {
-        email,
-        code: code.join(''),
-        newPassword: password,
-      });
-      setSuccess(true);
-      setTimeout(() => router.replace('/login'), 2500);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Invalid or expired code'));
-      setStep('code');
-      setCode(['', '', '', '', '', '']);
+      await http.post('/auth/reset-password', { email: email.trim(), code, newPassword: password });
+      setDone(true);
+    } catch (err) {
+      setError(getErrorMessage(err, 'That code is wrong or has expired.'));
+      setCode('');
+      document.getElementById('code')?.focus();
     } finally {
       setLoading(false);
     }
   };
 
-  if (success) {
+  if (done) {
     return (
-      <div className="text-center">
-        <CheckCircle className="w-10 h-10 mb-4 text-green-600" />
-        <h1 className="text-2xl font-bold mb-2 text-green-600">Password reset!</h1>
-        <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          Redirecting you to login…
-        </p>
-      </div>
+      <AuthSplit>
+        <AuthHeader title="Password changed">
+          You can sign in with your new password now.
+        </AuthHeader>
+        <ButtonLink href="/login" block>
+          Sign in
+        </ButtonLink>
+      </AuthSplit>
     );
   }
 
   return (
-    <>
-      <div className="mb-8 text-center">
-        <h1 className="text-2xl font-bold mb-1">Reset password</h1>
-        <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          {step === 'code'
-            ? 'Enter your email and the code we sent you.'
-            : 'Choose a new password.'}
-        </p>
-      </div>
+    <AuthSplit>
+      <AuthHeader eyebrow="Step 2 of 2" title="Choose a new password">
+        Enter the code from the email, then your new password.
+      </AuthHeader>
 
-      {step === 'code' ? (
-        <form onSubmit={handleCodeSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Email</label>
-            <input
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="you@example.com"
-              className="h-10 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-              style={inputStyle}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">6-digit code</label>
-            <div className="flex gap-2 justify-center" onPaste={handlePaste}>
-              {code.map((digit, i) => (
-                <input
-                  key={i}
-                  ref={(el) => {
-                    inputs.current[i] = el;
-                  }}
-                  type="text"
-                  inputMode="numeric"
-                  maxLength={1}
-                  value={digit}
-                  onChange={(e) => handleCodeChange(i, e.target.value)}
-                  onKeyDown={(e) => handleKeyDown(i, e)}
-                  className="w-11 h-12 text-center text-lg font-bold rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
-                  style={{
-                    border: `2px solid ${digit ? '#2563eb' : 'hsl(var(--border))'}`,
-                    backgroundColor: 'hsl(var(--background))',
-                    color: 'hsl(var(--foreground))',
-                  }}
-                />
-              ))}
-            </div>
-          </div>
-
-          {error && <p className="text-sm text-red-500 text-center">{error}</p>}
-
-          <button
-            type="submit"
-            className="h-10 rounded-xl bg-blue-600 text-white font-medium text-sm hover:bg-blue-700 transition-colors"
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        {error && (
+          <Alert
+            tone="error"
+            title="Couldn't reset your password"
+            action={
+              <Link href="/forgot-password" className="text-sm font-semibold underline">
+                Send a new code
+              </Link>
+            }
           >
-            Continue →
-          </button>
+            {error}
+          </Alert>
+        )}
 
-          <Link
-            href="/forgot-password"
-            className="text-sm text-center hover:underline"
-            style={{ color: 'hsl(var(--muted-foreground))' }}
+        <Field label="Email" id="email" error={errors.email}>
+          <Input
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            autoCapitalize="none"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
+        </Field>
+
+        <Field label="Six-digit code" id="code" error={errors.code}>
+          <CodeInput value={code} onChange={setCode} />
+        </Field>
+
+        <div className="flex flex-col gap-2">
+          <Field
+            label="New password"
+            id="password"
+            hint="At least 8 characters."
+            error={errors.password}
           >
-            Request a new code
-          </Link>
-        </form>
-      ) : (
-        <form onSubmit={handlePasswordSubmit} className="flex flex-col gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">New password</label>
-            <input
-              type="password"
+            <PasswordInput
+              autoComplete="new-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 8 characters"
-              className="h-10 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-              style={inputStyle}
             />
-            <PasswordStrength password={password} pwned={pwned} checking={checking} />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Confirm new password</label>
-            <input
-              type="password"
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              placeholder="Repeat your new password"
-              className="h-10 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-              style={inputStyle}
-            />
-          </div>
+          </Field>
+          <PasswordStrength password={password} pwned={pwned} checking={checking} />
+        </div>
 
-          {error && <p className="text-sm text-red-500">{error}</p>}
+        <Button type="submit" block disabled={loading}>
+          {loading && <Spinner />}
+          {loading ? 'Saving…' : 'Save new password'}
+        </Button>
+      </form>
 
-          <button
-            type="submit"
-            disabled={loading}
-            className="h-10 rounded-xl bg-blue-600 text-white font-medium text-sm hover:bg-blue-700 transition-colors disabled:opacity-50"
-          >
-            {loading ? 'Resetting…' : 'Reset password'}
-          </button>
+      <p className="mt-6 text-sm text-ink-2">
+        No code?{' '}
+        <Link href="/forgot-password" className="prose-link font-semibold text-ink">
+          Send another
+        </Link>
+      </p>
+    </AuthSplit>
+  );
+}
 
-          <button
-            type="button"
-            onClick={() => setStep('code')}
-            className="text-sm text-center hover:underline"
-            style={{ color: 'hsl(var(--muted-foreground))' }}
-          >
-            ← Back
-          </button>
-        </form>
-      )}
-    </>
+// useSearchParams needs a Suspense boundary or the production build fails.
+export default function ResetPasswordPage() {
+  return (
+    <Suspense>
+      <ResetPassword />
+    </Suspense>
   );
 }

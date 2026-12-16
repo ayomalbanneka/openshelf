@@ -1,0 +1,125 @@
+name: 🧪 CI
+
+# Build, lint and test both apps on every PR and on pushes to develop and main.
+# Before this workflow nothing compiled the code in CI, and main went for a
+# while without building.
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  changes:
+    name: What changed
+    runs-on: ubuntu-latest
+    outputs:
+      api: ${{ steps.diff.outputs.api }}
+      web: ${{ steps.diff.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: diff
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="${{ github.event.pull_request.base.sha }}"
+          else
+            base="${{ github.event.before }}"
+          fi
+          # New branches and force-pushes have no usable base: check everything.
+          if ! git cat-file -e "$base" 2>/dev/null; then
+            echo "api=true" >> "$GITHUB_OUTPUT"; echo "web=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$base" HEAD)
+          ci=$(echo "$files" | grep -q '^.github/workflows/ci.yml' && echo true || echo false)
+          echo "api=$( [ "$ci" = true ] || echo "$files" | grep -q '^openshelf-api/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+          echo "web=$( [ "$ci" = true ] || echo "$files" | grep -q '^openshelf-web/' && echo true || echo false)" >> "$GITHUB_OUTPUT"
+
+  api:
+    name: API · lint and test
+    needs: changes
+    if: needs.changes.outputs.api == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: openshelf-api
+    services:
+      # BullMQ connects to Redis when the app is imported.
+      redis:
+        image: redis:7-alpine
+        ports: ['6379:6379']
+    env:
+      NODE_ENV: test
+      # Placeholders: the app reads these at import time. Tests mock the services.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-jwt-secret-not-used-anywhere-else
+      JWT_REFRESH_SECRET: ci-only-refresh-secret-not-used-anywhere
+      GOOGLE_CLIENT_ID: ci
+      GOOGLE_CLIENT_SECRET: ci
+      GITHUB_CLIENT_ID: ci
+      GITHUB_CLIENT_SECRET: ci
+      STRIPE_SECRET_KEY: sk_test_ci
+      MEILISEARCH_HOST: http://localhost:7700
+      API_URL: http://localhost:4000
+      STORAGE_BUCKET: openshelf
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openshelf-api/package-lock.json
+      - run: npm ci
+      - run: npx prisma generate
+      - run: npm run lint
+      - run: npm test -- --forceExit
+
+  web:
+    name: Web · typecheck, lint and build
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: openshelf-web
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:4000/api
+      NEXT_PUBLIC_APP_URL: http://localhost:3000
+      NEXT_PUBLIC_STORAGE_URL: http://localhost:9000/openshelf
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: openshelf-web/package-lock.json
+      - run: npm ci
+      - run: npx tsc --noEmit
+      - name: Lint
+        # 25 lint errors predate this workflow. Reported, not blocking, until
+        # they're fixed; then delete this line so new ones fail the build.
+        continue-on-error: true
+        run: npm run lint
+      - run: npm run build
+
+  # One stable check to require in branch protection, whichever jobs ran.
+  ci-ok:
+    name: CI passed
+    if: always()
+    needs: [api, web]
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          for r in "${{ needs.api.result }}" "${{ needs.web.result }}"; do
+            [ "$r" = success ] || [ "$r" = skipped ] || { echo "A job ended in: $r"; exit 1; }
+          done

@@ -1,6 +1,6 @@
 'use client';
 import { useEffect } from 'react';
-import { useRouter } from 'next/navigation';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { useHydrated } from '@/hooks/useHydrated';
 
@@ -15,19 +15,21 @@ export function RequireAuth({
   const { user } = useAuthStore();
   const storeHydrated = useAuthStore((s) => s.hasHydrated);
   const router = useRouter();
+  const pathname = usePathname();
   const reactHydrated = useHydrated();
   const ready = reactHydrated && storeHydrated;
 
   useEffect(() => {
     if (!ready) return;
     if (!user) {
-      router.replace('/login');
+      // Come back here after signing in.
+      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
       return;
     }
     if (requireVerified && !user.isEmailVerified) {
       router.replace('/verify-email?from=upload');
     }
-  }, [ready, user, requireVerified, router]);
+  }, [ready, user, requireVerified, router, pathname]);
 
   if (!ready) return null;
   if (!user) return null;

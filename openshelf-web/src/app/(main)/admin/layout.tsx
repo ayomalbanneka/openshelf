@@ -41,5 +41,5 @@ export default async function AdminLayout({ children }: { children: React.ReactN
   }
 
   // Valid staff — render the full admin chrome
-  return <AdminClientLayout>{children}</AdminClientLayout>;
+  return <AdminClientLayout role={user.role}>{children}</AdminClientLayout>;
 }

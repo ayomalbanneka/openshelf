@@ -1,15 +1,9 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ChevronLeft,
-  ChevronRight,
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  Minimize2,
-  Loader2,
-  AlertCircle,
-} from 'lucide-react';
+import { ChevronLeft, ChevronRight, ZoomIn, ZoomOut, Maximize2, Minimize2, X } from 'lucide-react';
+import { IconButton } from '@/components/ui/IconButton';
+import { Spinner } from '@/components/ui/Spinner';
+import { cn } from '@/lib/utils';
 
 interface PdfViewerProps {
   url: string;
@@ -38,206 +32,205 @@ interface PdfPage {
   }) => { promise: Promise<void> };
 }
 
+type Status = 'loading' | 'rendering' | 'ready' | 'error';
+
+const PDFJS = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174';
+
+function loadPdfJs(): Promise<void> {
+  if (window.pdfjsLib) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = `${PDFJS}/pdf.min.js`;
+    script.onload = () => {
+      window.pdfjsLib.GlobalWorkerOptions.workerSrc = `${PDFJS}/pdf.worker.min.js`;
+      resolve();
+    };
+    script.onerror = () => reject(new Error('viewer'));
+    document.head.appendChild(script);
+  });
+}
+
 export function PdfViewer({ url, onClose }: PdfViewerProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(0);
+  const [pageInput, setPageInput] = useState('1');
   const [scale, setScale] = useState(1.2);
   const [full, setFull] = useState(false);
-  const [status, setStatus] = useState<'loading' | 'rendering' | 'ready' | 'error'>('loading');
+  const [status, setStatus] = useState<Status>('loading');
   const [errMsg, setErrMsg] = useState('');
-  const renderRef = useRef<number>(0);
+  const renderRef = useRef(0);
+  const pages = doc?.numPages ?? 0;
 
-  // Load PDF.js from CDN
   useEffect(() => {
-    if (window.pdfjsLib) {
-      loadDoc();
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js';
-    script.onload = () => {
-      window.pdfjsLib.GlobalWorkerOptions.workerSrc =
-        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-      loadDoc();
+    let cancelled = false;
+    loadPdfJs()
+      .then(() => window.pdfjsLib.getDocument(url).promise)
+      .then((pdf) => {
+        if (cancelled) return;
+        setDoc(pdf);
+        setPage(1);
+        setPageInput('1');
+      })
+      .catch((err: Error) => {
+        if (cancelled) return;
+        setStatus('error');
+        setErrMsg(
+          err.message === 'viewer'
+            ? "The reader didn't load. Use Download to open the file on your device."
+            : "This file didn't open in the reader. Use Download to open it on your device."
+        );
+      });
+    return () => {
+      cancelled = true;
     };
-    script.onerror = () => {
-      setStatus('error');
-      setErrMsg('Failed to load PDF viewer. Please download the file instead.');
-    };
-    document.head.appendChild(script);
   }, [url]);
 
-  const loadDoc = async () => {
-    setStatus('loading');
-    try {
-      const pdfDoc = await window.pdfjsLib.getDocument(url).promise;
-      setDoc(pdfDoc);
-      setPages(pdfDoc.numPages);
-      setPage(1);
-    } catch {
-      setStatus('error');
-      setErrMsg('Could not load PDF. The file may be inaccessible.');
-    }
-  };
-
-  // Render current page whenever page/scale/doc changes
   useEffect(() => {
     if (!doc || !canvasRef.current) return;
     const taskId = ++renderRef.current;
-
-    setStatus('rendering');
-    (async () => {
-      try {
-        const pdfPage = await doc.getPage(page);
-        if (taskId !== renderRef.current) return; // stale render
-
+    const canvas = canvasRef.current;
+    doc
+      .getPage(page)
+      .then((pdfPage) => {
+        if (taskId !== renderRef.current) return;
+        setStatus('rendering');
         const viewport = pdfPage.getViewport({ scale });
-        const canvas = canvasRef.current!;
-        const ctx = canvas.getContext('2d')!;
-
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-
-        await pdfPage.render({ canvasContext: ctx, viewport }).promise;
-        if (taskId !== renderRef.current) return;
-        setStatus('ready');
-      } catch {
+        return pdfPage
+          .render({ canvasContext: canvas.getContext('2d')!, viewport })
+          .promise.then(() => {
+            if (taskId === renderRef.current) setStatus('ready');
+          });
+      })
+      .catch(() => {
         if (taskId !== renderRef.current) return;
         setStatus('error');
-        setErrMsg('Failed to render page.');
-      }
-    })();
+        setErrMsg(`Page ${page} didn't render. Try the next page, or download the file.`);
+      });
   }, [doc, page, scale]);
 
-  const prevPage = () => setPage((p) => Math.max(1, p - 1));
-  const nextPage = () => setPage((p) => Math.min(pages, p + 1));
-  const zoomIn = () => setScale((s) => Math.min(3, s + 0.2));
-  const zoomOut = () => setScale((s) => Math.max(0.5, s - 0.2));
+  // Escape leaves full screen first; a second Escape is left to the page.
+  useEffect(() => {
+    if (!full) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setFull(false);
+    };
+    document.addEventListener('keydown', onKey);
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      document.body.style.overflow = '';
+    };
+  }, [full]);
+
+  const goTo = (n: number) => {
+    const next = Math.max(1, Math.min(pages || 1, n));
+    setPage(next);
+    setPageInput(String(next));
+  };
+  const zoom = (delta: number) =>
+    setScale((s) => Math.round(Math.max(0.5, Math.min(3, s + delta)) * 10) / 10);
+
+  const busy = status === 'loading' || status === 'rendering';
 
   return (
     <div
-      className={`flex flex-col rounded-2xl overflow-hidden ${full ? 'fixed inset-4 z-50' : ''}`}
-      style={{
-        backgroundColor: 'hsl(var(--background))',
-        border: '1px solid hsl(var(--border))',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-        height: full ? undefined : '70vh',
-      }}
+      className={cn(
+        'flex flex-col overflow-hidden border border-rule bg-surface',
+        full ? 'fixed inset-0 z-50' : 'h-[75vh] rounded-control'
+      )}
     >
-      {/* Toolbar */}
       <div
-        className="flex items-center gap-2 px-4 py-2.5 shrink-0"
-        style={{
-          borderBottom: '1px solid hsl(var(--border))',
-          backgroundColor: 'hsl(var(--muted))',
-        }}
+        role="toolbar"
+        aria-label="Reader controls"
+        className="flex shrink-0 flex-wrap items-center gap-1 border-b border-rule bg-paper px-2 py-1"
       >
-        {/* Page nav */}
-        <button
-          onClick={prevPage}
-          disabled={page <= 1 || status !== 'ready'}
-          className="p-1.5 rounded-lg disabled:opacity-40 transition-colors hover:bg-white/60"
+        <IconButton label="Previous page" onClick={() => goTo(page - 1)} disabled={page <= 1}>
+          <ChevronLeft aria-hidden className="size-5" />
+        </IconButton>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            goTo(Number(pageInput) || 1);
+          }}
+          className="flex items-center gap-1.5 text-sm"
         >
-          <ChevronLeft className="w-4 h-4" />
-        </button>
-
-        <span
-          className="text-xs font-medium min-w-20 text-center"
-          style={{ color: 'hsl(var(--foreground))' }}
-        >
-          {status === 'loading' ? '…' : `${page} / ${pages}`}
-        </span>
-
-        <button
-          onClick={nextPage}
-          disabled={page >= pages || status !== 'ready'}
-          className="p-1.5 rounded-lg disabled:opacity-40 transition-colors hover:bg-white/60"
-        >
-          <ChevronRight className="w-4 h-4" />
-        </button>
+          <label htmlFor="pdf-page" className="sr-only">
+            Page number
+          </label>
+          <input
+            id="pdf-page"
+            inputMode="numeric"
+            value={pageInput}
+            onChange={(e) => setPageInput(e.target.value.replace(/\D/g, ''))}
+            onBlur={() => goTo(Number(pageInput) || page)}
+            disabled={!pages}
+            className="h-11 w-12 rounded-control border border-field bg-surface text-center text-base tabular pointer-fine:h-9"
+          />
+          <span className="text-ink-2">
+            of <span className="tabular">{pages || '…'}</span>
+          </span>
+        </form>
+        <IconButton label="Next page" onClick={() => goTo(page + 1)} disabled={page >= pages}>
+          <ChevronRight aria-hidden className="size-5" />
+        </IconButton>
 
         <div className="flex-1" />
 
-        {/* Zoom controls */}
-        <button
-          onClick={zoomOut}
-          disabled={scale <= 0.5}
-          className="p-1.5 rounded-lg disabled:opacity-40 transition-colors hover:bg-white/60"
-        >
-          <ZoomOut className="w-4 h-4" />
-        </button>
-        <span
-          className="text-xs font-medium w-12 text-center"
-          style={{ color: 'hsl(var(--muted-foreground))' }}
-        >
+        <IconButton label="Zoom out" onClick={() => zoom(-0.2)} disabled={scale <= 0.5}>
+          <ZoomOut aria-hidden className="size-5" />
+        </IconButton>
+        <span className="hidden w-12 text-center font-mono text-xs text-ink-2 tabular sm:inline">
           {Math.round(scale * 100)}%
         </span>
-        <button
-          onClick={zoomIn}
-          disabled={scale >= 3}
-          className="p-1.5 rounded-lg disabled:opacity-40 transition-colors hover:bg-white/60"
-        >
-          <ZoomIn className="w-4 h-4" />
-        </button>
-
-        {/* Fullscreen toggle */}
-        <button
+        <IconButton label="Zoom in" onClick={() => zoom(0.2)} disabled={scale >= 3}>
+          <ZoomIn aria-hidden className="size-5" />
+        </IconButton>
+        <IconButton
+          label={full ? 'Exit full screen' : 'Full screen'}
           onClick={() => setFull((f) => !f)}
-          className="p-1.5 rounded-lg transition-colors hover:bg-white/60 ml-1"
         >
-          {full ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
-        </button>
-
-        {/* Close */}
-        <button
-          onClick={onClose}
-          className="text-xs font-medium px-3 py-1.5 rounded-lg ml-1"
-          style={{ backgroundColor: 'hsl(var(--border))', color: 'hsl(var(--foreground))' }}
-        >
-          Close
-        </button>
+          {full ? (
+            <Minimize2 aria-hidden className="size-5" />
+          ) : (
+            <Maximize2 aria-hidden className="size-5" />
+          )}
+        </IconButton>
+        <IconButton label="Close reader" onClick={onClose}>
+          <X aria-hidden className="size-5" />
+        </IconButton>
       </div>
 
-      {/* Canvas area */}
+      {/* The page sits on a neutral grey in both themes so the paper edge stays visible. */}
       <div
-        ref={containerRef}
-        className="flex-1 overflow-auto flex items-start justify-center p-4"
-        style={{ backgroundColor: '#525659' }}
+        tabIndex={0}
+        role="region"
+        aria-label={`Page ${page} of ${pages || 'unknown'}`}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'PageDown') goTo(page + 1);
+          if (e.key === 'ArrowLeft' || e.key === 'PageUp') goTo(page - 1);
+        }}
+        className="relative flex flex-1 items-start justify-center overflow-auto bg-[#5b5b5b] p-4"
       >
         {status === 'error' ? (
-          <div className="flex flex-col items-center gap-3 mt-16 text-center px-8">
-            <AlertCircle className="w-10 h-10" style={{ color: '#ef4444' }} />
-            <p className="text-sm" style={{ color: '#e5e7eb' }}>
-              {errMsg}
-            </p>
-          </div>
+          <p role="alert" className="mt-16 max-w-[40ch] text-center text-sm text-white">
+            {errMsg}
+          </p>
         ) : (
-          <div className="relative">
-            {(status === 'loading' || status === 'rendering') && (
-              <div
-                className="absolute inset-0 flex items-center justify-center z-10"
-                style={{ backgroundColor: 'rgba(82,86,89,0.7)' }}
+          <>
+            {busy && (
+              <p
+                role="status"
+                className="absolute left-1/2 top-6 z-10 flex -translate-x-1/2 items-center gap-2 rounded-control bg-black/70 px-3 py-2 text-xs text-white"
               >
-                <div className="flex flex-col items-center gap-2">
-                  <Loader2 className="w-8 h-8 animate-spin" style={{ color: '#93c5fd' }} />
-                  <p className="text-xs" style={{ color: '#e5e7eb' }}>
-                    {status === 'loading' ? 'Loading PDF…' : `Rendering page ${page}…`}
-                  </p>
-                </div>
-              </div>
+                <Spinner />
+                {status === 'loading' ? 'Opening file…' : `Loading page ${page}…`}
+              </p>
             )}
-            <canvas
-              ref={canvasRef}
-              style={{
-                boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
-                display: 'block',
-              }}
-            />
-          </div>
+            <canvas ref={canvasRef} className="block bg-white shadow-lg" />
+          </>
         )}
       </div>
     </div>

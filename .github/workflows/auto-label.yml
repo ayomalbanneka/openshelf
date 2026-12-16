@@ -1,15 +1,16 @@
 name: 🏷️ Auto Label & Triage
 
+# pull_request_target so labels can be added to PRs from forks; nothing here
+# checks out or runs the PR's code.
 on:
   issues:
     types: [opened, edited]
-  pull_request:
-    types: [opened, edited, synchronize]
+  pull_request_target:
+    types: [opened, edited, reopened]
 
 permissions:
   issues: write
   pull-requests: write
-  contents: read
 
 jobs:
   # ── Label issues based on their template prefix in the title ─────────────
@@ -22,19 +23,18 @@ jobs:
         uses: actions/github-script@v7
         with:
           script: |
-            const title = context.payload.issue.title;
+            const title = context.payload.issue.title.toUpperCase();
             const labelMap = {
-              '[FEAT]':    ['feature'],
-              '[BUG]':     ['bug'],
-              '[DEVOPS]':  ['devops', 'infrastructure'],
-              '[REFACTOR]':['refactor', 'tech-debt'],
-              '[DOCS]':    ['documentation'],
+              '[FEAT]':     ['feature'],
+              '[BUG]':      ['bug'],
+              '[DEVOPS]':   ['devops', 'infrastructure'],
+              '[REFACTOR]': ['refactor', 'tech-debt'],
+              '[DOCS]':     ['documentation'],
             };
             for (const [prefix, labels] of Object.entries(labelMap)) {
-              if (title.toUpperCase().startsWith(prefix)) {
+              if (title.startsWith(prefix)) {
                 await github.rest.issues.addLabels({
-                  owner: context.repo.owner,
-                  repo: context.repo.repo,
+                  ...context.repo,
                   issue_number: context.issue.number,
                   labels,
                 });
@@ -42,30 +42,42 @@ jobs:
               }
             }
 
-  # ── Label PRs targeting main as hotfix ────────────────────────────────────
+  # ── Label PRs from their Conventional Commit title ────────────────────────
+  # The labels drive filtering and the release notes (a `security` label puts
+  # the change in the Security section even without the scope).
   label-pr:
     name: Label PR
     runs-on: ubuntu-latest
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request_target'
     steps:
-      - name: Label PR targeting main
-        uses: actions/github-script@v7
+      - uses: actions/github-script@v7
         with:
           script: |
-            const base = context.payload.pull_request.base.ref;
-            if (base === 'main') {
-              await github.rest.issues.addLabels({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.payload.pull_request.number,
-                labels: ['hotfix'],
-              });
+            const pr = context.payload.pull_request;
+            const m = pr.title.match(/^(\w+)(?:\(([^)]+)\))?(!)?:/);
+            const labels = new Set();
+
+            if (m) {
+              const [, type, scope = '', breaking] = m;
+              const byType = {
+                feat: 'feature', fix: 'bug', perf: 'performance', docs: 'documentation',
+                refactor: 'refactor', ci: 'devops', build: 'devops', test: 'tests',
+              };
+              if (byType[type]) labels.add(byType[type]);
+              const scopes = scope.split(',').map((s) => s.trim());
+              if (scopes.includes('security')) labels.add('security');
+              if (scopes.includes('deps')) labels.add('dependencies');
+              if (breaking) labels.add('breaking-change');
             }
-            if (base === 'develop') {
+
+            const head = pr.head.ref;
+            if (head.startsWith('hotfix/')) labels.add('hotfix');
+            if (head === 'develop' || head.startsWith('release-please--')) labels.add('release');
+
+            if (labels.size) {
               await github.rest.issues.addLabels({
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                issue_number: context.payload.pull_request.number,
-                labels: ['pull-request'],
+                ...context.repo,
+                issue_number: pr.number,
+                labels: [...labels],
               });
             }

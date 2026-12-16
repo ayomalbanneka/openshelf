@@ -1,200 +1,157 @@
-// src/components/settings/SettingsShell.tsx
 'use client';
-import { useState } from 'react';
-import { User, Link2, Shield, Bell, Heart, Palette, ChevronRight } from 'lucide-react';
+import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
+import { ArrowLeft, ChevronRight } from 'lucide-react';
+import { cn } from '@/lib/utils';
+import { useAuthStore } from '@/store/auth.store';
+import { Container } from '@/components/ui/Container';
+import { Avatar } from '@/components/shell/Avatar';
 import { ProfileSection } from './sections/ProfileSection';
 import { ConnectedAccountsSection } from './sections/ConnectedAccountsSection';
 import { SecuritySection } from './sections/SecuritySection';
 import { NotificationsSection } from './sections/NotificationsSection';
 import { SubscriptionSection } from './sections/SubscriptionSection';
 import { AppearanceSection } from './sections/AppearanceSection';
-import { useAuthStore } from '@/store/auth.store';
-import type { AuthState } from '@/store/auth.store';
 
-// ── Nav definition ────────────────────────────────────────────────────────────
-
-const NAV_ITEMS = [
+const SECTIONS = [
   {
     id: 'profile',
     label: 'Profile',
-    icon: User,
-    subtitle: 'Name, bio, avatar',
+    summary: 'Name, photo, bio',
+    intro: 'What other people see on your profile, uploads and comments.',
+    Component: ProfileSection,
+  },
+  {
+    id: 'security',
+    label: 'Password and security',
+    summary: 'Password, deleting your account',
+    intro: 'Change your password, or delete your account.',
+    Component: SecuritySection,
   },
   {
     id: 'connected',
     label: 'Connected accounts',
-    icon: Link2,
-    subtitle: 'Google, GitHub',
-  },
-  {
-    id: 'security',
-    label: 'Security',
-    icon: Shield,
-    subtitle: 'Password, sessions',
+    summary: 'Google, GitHub',
+    intro: 'Accounts you can use to sign in.',
+    Component: ConnectedAccountsSection,
   },
   {
     id: 'notifications',
     label: 'Notifications',
-    icon: Bell,
-    subtitle: 'In-app alerts',
-  },
-  {
-    id: 'subscription',
-    label: 'Subscription',
-    icon: Heart,
-    subtitle: 'Support tier',
+    summary: 'What we tell you about',
+    intro: 'Choose which notifications you get in OpenShelf.',
+    Component: NotificationsSection,
   },
   {
     id: 'appearance',
     label: 'Appearance',
-    icon: Palette,
-    subtitle: 'Theme',
+    summary: 'Light, dark or your device',
+    intro: 'How OpenShelf looks on this device.',
+    Component: AppearanceSection,
+  },
+  {
+    id: 'subscription',
+    label: 'Support OpenShelf',
+    summary: 'Your supporter plan',
+    intro: 'Everything on OpenShelf is free. Support pays for hosting.',
+    Component: SubscriptionSection,
   },
 ] as const;
 
-type SectionId = (typeof NAV_ITEMS)[number]['id'];
+type SectionId = (typeof SECTIONS)[number]['id'];
 
-const SECTION_MAP: Record<SectionId, React.ReactNode> = {
-  profile: <ProfileSection />,
-  connected: <ConnectedAccountsSection />,
-  security: <SecuritySection />,
-  notifications: <NotificationsSection />,
-  subscription: <SubscriptionSection />,
-  appearance: <AppearanceSection />,
-};
-
-const SECTION_TITLES: Record<SectionId, { title: string; subtitle: string }> = {
-  profile: { title: 'Profile', subtitle: 'Manage your public profile information.' },
-  connected: { title: 'Connected accounts', subtitle: 'Social accounts linked to your login.' },
-  security: { title: 'Security', subtitle: 'Manage your password and account access.' },
-  notifications: {
-    title: 'Notifications',
-    subtitle: 'Choose which in-app notifications you receive.',
-  },
-  subscription: { title: 'Subscription', subtitle: 'Manage your current support tier.' },
-  appearance: { title: 'Appearance', subtitle: 'Customise how OpenShelf looks for you.' },
-};
-
-// ── Sidebar nav item ──────────────────────────────────────────────────────────
-
-function NavItem({
-  item,
-  active,
-  onClick,
-}: {
-  item: (typeof NAV_ITEMS)[number];
-  active: boolean;
-  onClick: () => void;
-}) {
-  const Icon = item.icon;
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-left transition-all group"
-      style={{
-        background: active ? 'hsl(var(--primary) / 0.08)' : 'transparent',
-        color: active ? 'hsl(var(--primary))' : 'hsl(var(--foreground))',
-      }}
-    >
-      <div
-        className="w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors"
-        style={{
-          background: active ? 'hsl(var(--primary) / 0.12)' : 'hsl(var(--muted))',
-          color: active ? 'hsl(var(--primary))' : 'hsl(var(--muted-foreground))',
-        }}
-      >
-        <Icon size={15} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-sm font-medium truncate">{item.label}</p>
-        <p
-          className="text-xs truncate"
-          style={{ color: active ? 'hsl(var(--primary) / 0.7)' : 'hsl(var(--muted-foreground))' }}
-        >
-          {item.subtitle}
-        </p>
-      </div>
-      <ChevronRight
-        size={14}
-        className="shrink-0 transition-opacity"
-        style={{
-          opacity: active ? 1 : 0,
-          color: 'hsl(var(--primary))',
-        }}
-      />
-    </button>
-  );
-}
-
-// ── Shell ─────────────────────────────────────────────────────────────────────
-
+/*
+ * Phones: a list of sections; tapping one opens it full width with a way
+ * back. From 1024 px: the list on the left, the section on the right. The
+ * section is in the URL (?section=security) so the back button and shared
+ * links work.
+ */
 export function SettingsShell() {
-  const [active, setActive] = useState<SectionId>('profile');
-  const { title, subtitle } = SECTION_TITLES[active];
+  const params = useSearchParams();
+  const requested = params.get('section');
+  const chosen = SECTIONS.find((s) => s.id === requested);
+  // Desktop always shows a section; phones show the list until one is chosen.
+  const active = chosen ?? SECTIONS[0];
+  const user = useAuthStore((s) => s.user);
 
   return (
-    <div className="max-w-5xl mx-auto px-4 py-10 flex gap-8 items-start">
-      {/* ── Sidebar ──────────────────────────────────────────── */}
-      <aside
-        className="w-64 shrink-0 sticky top-20 rounded-2xl p-2"
-        style={{ border: '1px solid hsl(var(--border))', background: 'hsl(var(--card))' }}
+    <Container className="py-6 sm:py-10">
+      <h1
+        className={cn(
+          'mb-6 font-display text-4xl font-semibold tracking-tight',
+          chosen && 'max-lg:sr-only'
+        )}
       >
-        {/* User identity pill */}
-        <div
-          className="flex items-center gap-3 px-3 py-3 mb-2 rounded-xl"
-          style={{ background: 'hsl(var(--muted) / 0.5)' }}
+        Settings
+      </h1>
+
+      <div className="lg:grid lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-12">
+        <div className={cn(chosen && 'max-lg:hidden')}>
+          {user && (
+            <div className="mb-4 flex items-center gap-3 border-b border-rule pb-4">
+              <Avatar name={user.name} src={user.avatarUrl} className="size-11 text-xl" />
+              <div className="min-w-0">
+                <p className="truncate font-semibold">{user.name}</p>
+                <p className="truncate text-sm text-ink-2">{user.email}</p>
+              </div>
+            </div>
+          )}
+          <nav aria-label="Settings sections" className="lg:sticky lg:top-20">
+            <ul className="flex flex-col max-lg:divide-y max-lg:divide-rule max-lg:border-y max-lg:border-rule">
+              {SECTIONS.map((s) => {
+                const current = s.id === active.id;
+                return (
+                  <li key={s.id}>
+                    <Link
+                      href={`/settings?section=${s.id}`}
+                      aria-current={current ? 'page' : undefined}
+                      className={cn(
+                        'group flex min-h-14 items-center gap-3 px-1 py-2 lg:min-h-11 lg:rounded-control lg:px-3',
+                        'lg:hover:bg-sunken',
+                        current && 'lg:bg-sunken lg:shadow-[inset_3px_0_0_var(--ink)]'
+                      )}
+                    >
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold">{s.label}</span>
+                        <span className="block text-sm text-ink-2 lg:hidden">{s.summary}</span>
+                      </span>
+                      <ChevronRight className="size-5 text-ink-2 lg:hidden" aria-hidden />
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          </nav>
+        </div>
+
+        <section
+          aria-labelledby="settings-section-title"
+          className={cn('min-w-0 max-w-[45rem]', !chosen && 'max-lg:hidden')}
         >
-          <div className="w-8 h-8 rounded-full bg-blue-600 flex items-center justify-center text-white text-sm font-bold shrink-0">
-            {/* Rendered inside the client component so useAuthStore is safe */}
-            <UserInitial />
-          </div>
-          <div className="min-w-0">
-            <UserNameDisplay />
-          </div>
-        </div>
-
-        <nav className="flex flex-col gap-0.5">
-          {NAV_ITEMS.map((item) => (
-            <NavItem
-              key={item.id}
-              item={item}
-              active={active === item.id}
-              onClick={() => setActive(item.id)}
-            />
-          ))}
-        </nav>
-      </aside>
-
-      {/* ── Content panel ────────────────────────────────────── */}
-      <div className="flex-1 min-w-0">
-        <div className="mb-8">
-          <h1 className="text-2xl font-bold">{title}</h1>
-          <p className="text-sm mt-1" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            {subtitle}
-          </p>
-        </div>
-        <div>{SECTION_MAP[active]}</div>
+          <Link
+            href="/settings"
+            className="-ml-1 mb-3 inline-flex min-h-11 items-center gap-1.5 px-1 text-sm font-semibold text-ink-2 hover:text-ink lg:hidden"
+          >
+            <ArrowLeft className="size-4" aria-hidden />
+            Settings
+          </Link>
+          <h2
+            id="settings-section-title"
+            className="font-display text-3xl font-semibold tracking-tight"
+          >
+            {active.label}
+          </h2>
+          <p className="mt-1 mb-6 text-ink-2">{active.intro}</p>
+          <SectionBody id={active.id} />
+        </section>
       </div>
-    </div>
+    </Container>
   );
 }
 
-// ── Small client helpers (need auth store) ────────────────────────────────────
-
-function UserInitial() {
-  const user = useAuthStore((s: AuthState) => s.user);
-  return <>{user?.name?.charAt(0)?.toUpperCase() ?? '?'}</>;
-}
-
-function UserNameDisplay() {
-  const user = useAuthStore((s: AuthState) => s.user);
-  return (
-    <>
-      <p className="text-sm font-medium truncate">{user?.name ?? '—'}</p>
-      <p className="text-xs truncate" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        {user?.email ?? ''}
-      </p>
-    </>
-  );
+function SectionBody({ id }: { id: SectionId }) {
+  const section = SECTIONS.find((s) => s.id === id)!;
+  const C = section.Component;
+  // key: switching sections resets each form's local state.
+  return <C key={id} />;
 }

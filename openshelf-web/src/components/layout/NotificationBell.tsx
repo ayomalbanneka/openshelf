@@ -1,6 +1,8 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Bell, Check, CheckCheck, Trash2, X } from 'lucide-react';
+import { Bell, Check, CheckCheck, Trash2 } from 'lucide-react';
+import { IconButton } from '@/components/ui/IconButton';
+import { cn } from '@/lib/utils';
 import { http } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
 import Link from 'next/link';
@@ -26,14 +28,6 @@ const relTime = (iso: string) => {
   return `${days}d ago`;
 };
 
-const TYPE_ICON: Record<string, string> = {
-  RESOURCE_PUBLISHED: '🎉',
-  RESOURCE_REJECTED: '📋',
-  NEW_FOLLOWER: '👤',
-  COMMENT_ON_RESOURCE: '💬',
-  CLUB_INVITE: '👥',
-};
-
 export function NotificationBell() {
   const { user } = useAuthStore();
   const [open, setOpen] = useState(false);
@@ -42,36 +36,55 @@ export function NotificationBell() {
   const [loading, setLoading] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
-  const fetchNotifications = () => {
-    if (!user) return;
-    setLoading(true);
+  const userId = user?.id;
+
+  const load = () =>
     http
       .get('/notifications?limit=15')
       .then(({ data }) => {
         setNotifications(data.data);
-        setUnread(data.meta.unreadCount);
+        setUnread(data.meta?.unreadCount ?? 0);
       })
       .catch(() => {})
       .finally(() => setLoading(false));
+
+  const fetchNotifications = () => {
+    if (!userId) return;
+    setLoading(true);
+    load();
   };
 
   useEffect(() => {
-    if (!user) return;
-    fetchNotifications();
+    if (!userId) return;
+    const poll = () =>
+      http
+        .get('/notifications?limit=15')
+        .then(({ data }) => {
+          setNotifications(data.data);
+          setUnread(data.meta?.unreadCount ?? 0);
+        })
+        .catch(() => {});
+    poll();
     // Poll every 30 seconds for new notifications
-    const id = setInterval(fetchNotifications, 30_000);
+    const id = setInterval(poll, 30_000);
     return () => clearInterval(id);
-  }, [user]);
+  }, [userId]);
 
   useEffect(() => {
-    const handler = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
     };
-    document.addEventListener('mousedown', handler);
-    return () => document.removeEventListener('mousedown', handler);
-  }, []);
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   const handleMarkRead = async (id: string) => {
     await http.patch(`/notifications/${id}/read`).catch(() => {});
@@ -93,173 +106,109 @@ export function NotificationBell() {
 
   if (!user) return null;
 
+  const label = unread > 0 ? `Notifications, ${unread} unread` : 'Notifications';
+
   return (
     <div ref={ref} className="relative">
-      {/* Bell button */}
-      <button
+      <IconButton
+        label={label}
+        aria-expanded={open}
+        aria-controls="notifications-panel"
         onClick={() => {
           setOpen((o) => !o);
           if (!open) fetchNotifications();
         }}
-        className="relative w-9 h-9 flex items-center justify-center rounded-xl transition-colors"
-        style={{ color: 'hsl(var(--foreground))' }}
-        aria-label="Notifications"
       >
-        <Bell className="w-5 h-5" />
+        <Bell className="size-5" aria-hidden />
         {unread > 0 && (
           <span
-            className="absolute top-1 right-1 w-4 h-4 flex items-center justify-center rounded-full text-[9px] font-bold text-white"
-            style={{ backgroundColor: '#dc2626' }}
+            aria-hidden
+            className="absolute right-1.5 top-1.5 flex h-[1.125rem] min-w-[1.125rem] items-center justify-center rounded-full bg-highlight px-1 font-mono text-micro font-medium text-[#1a2226] ring-2 ring-paper"
           >
             {unread > 9 ? '9+' : unread}
           </span>
         )}
-      </button>
+      </IconButton>
 
-      {/* Dropdown */}
-      {open && (
-        <div
-          className="absolute right-0 mt-2 w-80 rounded-2xl overflow-hidden z-50"
-          style={{
-            backgroundColor: 'hsl(var(--background))',
-            border: '1px solid hsl(var(--border))',
-            boxShadow: '0 8px 32px rgba(0,0,0,0.12)',
-          }}
-        >
-          {/* Header */}
-          <div
-            className="flex items-center justify-between px-4 py-3"
-            style={{ borderBottom: '1px solid hsl(var(--border))' }}
-          >
-            <p className="text-sm font-semibold" style={{ color: 'hsl(var(--foreground))' }}>
-              Notifications{' '}
-              {unread > 0 && (
-                <span
-                  className="ml-1 text-xs font-bold px-1.5 py-0.5 rounded-full"
-                  style={{ backgroundColor: '#dc2626', color: '#fff' }}
-                >
-                  {unread}
-                </span>
-              )}
+      <div
+        id="notifications-panel"
+        hidden={!open}
+        className="fixed inset-x-2 top-[calc(3.5rem+env(safe-area-inset-top))] z-50 overflow-hidden rounded-control border border-rule bg-surface shadow-[0_8px_32px_rgba(0,0,0,0.14)] animate-fade sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96"
+      >
+        <div className="flex items-center justify-between border-b border-rule py-1 pl-4 pr-1">
+          <h2 className="text-sm font-semibold">
+            Notifications
+            {unread > 0 && (
+              <span className="ml-2 font-mono text-xs text-ink-2">{unread} unread</span>
+            )}
+          </h2>
+          {unread > 0 && (
+            <IconButton label="Mark all as read" onClick={handleMarkAllRead}>
+              <CheckCheck className="size-4" aria-hidden />
+            </IconButton>
+          )}
+        </div>
+
+        <div className="max-h-[min(24rem,70dvh)] overflow-y-auto overscroll-contain">
+          {loading && notifications.length === 0 ? (
+            <p className="py-8 text-center text-sm text-ink-2">Loading…</p>
+          ) : notifications.length === 0 ? (
+            <p className="py-10 text-center text-sm text-ink-2">
+              Nothing new. Approvals and replies show up here.
             </p>
-            <div className="flex items-center gap-1">
-              {unread > 0 && (
-                <button
-                  onClick={handleMarkAllRead}
-                  className="p-1.5 rounded-lg transition-colors"
-                  title="Mark all read"
-                  style={{ color: 'hsl(var(--muted-foreground))' }}
+          ) : (
+            <ul>
+              {notifications.map((n) => (
+                <li
+                  key={n.id}
+                  className={cn(
+                    'relative flex items-start gap-3 border-b border-rule px-4 py-3 last:border-b-0',
+                    !n.isRead && 'bg-sunken'
+                  )}
                 >
-                  <CheckCheck className="w-4 h-4" />
-                </button>
-              )}
-              <button
-                onClick={() => setOpen(false)}
-                className="p-1.5 rounded-lg transition-colors"
-                style={{ color: 'hsl(var(--muted-foreground))' }}
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
-
-          {/* List */}
-          <div className="max-h-96 overflow-y-auto">
-            {loading && notifications.length === 0 ? (
-              <div
-                className="py-8 text-center text-sm"
-                style={{ color: 'hsl(var(--muted-foreground))' }}
-              >
-                Loading…
-              </div>
-            ) : notifications.length === 0 ? (
-              <div className="py-10 text-center">
-                <Bell className="w-8 h-8 mx-auto mb-2 opacity-20" />
-                <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  No notifications yet
-                </p>
-              </div>
-            ) : (
-              notifications.map((n) => {
-                const inner = (
-                  <div
-                    className="flex items-start gap-3 px-4 py-3 transition-colors group"
-                    style={{
-                      backgroundColor: n.isRead ? 'transparent' : 'rgba(59,130,246,0.04)',
-                      borderBottom: '1px solid hsl(var(--border))',
-                    }}
-                  >
-                    <span className="text-lg shrink-0 mt-0.5">{TYPE_ICON[n.type] ?? '🔔'}</span>
-                    <div className="flex-1 min-w-0">
-                      <p
-                        className="text-xs font-semibold leading-snug"
-                        style={{ color: 'hsl(var(--foreground))' }}
+                  {!n.isRead && (
+                    <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-highlight" />
+                  )}
+                  <div className="min-w-0 flex-1">
+                    {n.link ? (
+                      <Link
+                        href={n.link}
+                        className="text-sm font-semibold leading-snug hover:underline"
+                        onClick={() => {
+                          if (!n.isRead) handleMarkRead(n.id);
+                          setOpen(false);
+                        }}
                       >
                         {n.title}
-                      </p>
-                      <p
-                        className="text-xs mt-0.5 line-clamp-2"
-                        style={{ color: 'hsl(var(--muted-foreground))' }}
-                      >
-                        {n.body}
-                      </p>
-                      <p
-                        className="text-[10px] mt-1"
-                        style={{ color: 'hsl(var(--muted-foreground))' }}
-                      >
-                        {relTime(n.createdAt)}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
-                      {!n.isRead && (
-                        <button
-                          onClick={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleMarkRead(n.id);
-                          }}
-                          className="p-1 rounded-lg"
-                          title="Mark read"
-                          style={{ color: 'hsl(var(--muted-foreground))' }}
-                        >
-                          <Check className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={(e) => {
-                          e.preventDefault();
-                          e.stopPropagation();
-                          handleDelete(n.id, !n.isRead);
-                        }}
-                        className="p-1 rounded-lg"
-                        title="Delete"
-                        style={{ color: 'hsl(var(--muted-foreground))' }}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                      </Link>
+                    ) : (
+                      <p className="text-sm font-semibold leading-snug">{n.title}</p>
+                    )}
+                    <p className="mt-0.5 line-clamp-2 text-xs text-ink-2">{n.body}</p>
+                    <p className="mt-1 font-mono text-micro text-ink-2">
+                      {!n.isRead && <span className="sr-only">Unread. </span>}
+                      {relTime(n.createdAt)}
+                    </p>
                   </div>
-                );
-
-                return n.link ? (
-                  <Link
-                    key={n.id}
-                    href={n.link}
-                    onClick={() => {
-                      handleMarkRead(n.id);
-                      setOpen(false);
-                    }}
-                  >
-                    {inner}
-                  </Link>
-                ) : (
-                  <div key={n.id}>{inner}</div>
-                );
-              })
-            )}
-          </div>
+                  <div className="-mr-2 flex shrink-0 items-center">
+                    {!n.isRead && (
+                      <IconButton label="Mark as read" onClick={() => handleMarkRead(n.id)}>
+                        <Check className="size-4" aria-hidden />
+                      </IconButton>
+                    )}
+                    <IconButton
+                      label="Delete notification"
+                      onClick={() => handleDelete(n.id, !n.isRead)}
+                    >
+                      <Trash2 className="size-4" aria-hidden />
+                    </IconButton>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-      )}
+      </div>
     </div>
   );
 }

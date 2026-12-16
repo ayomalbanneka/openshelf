@@ -1,10 +1,18 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { Lock, Plus } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import Link from 'next/link';
 import { getErrorMessage } from '@/lib/errors';
-import { toast } from '@/lib/toast';
+import { Container } from '@/components/ui/Container';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Sheet } from '@/components/ui/Sheet';
+import { Field, Input, Textarea } from '@/components/ui/Field';
+import { EmptyState } from '@/components/catalog/EmptyState';
+import { Avatar } from '@/components/shell/Avatar';
 
 interface Member {
   role: string;
@@ -33,400 +41,325 @@ interface Club {
   _count: { members: number; discussions: number };
 }
 
-type Tab = 'discussions' | 'members';
+const MEMBER_PREVIEW = 12;
+
+const day = (iso: string) =>
+  new Date(iso).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+
+function NewDiscussionSheet({
+  open,
+  onClose,
+  slug,
+  onPosted,
+}: {
+  open: boolean;
+  onClose: () => void;
+  slug: string;
+  onPosted: (d: Discussion) => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [errors, setErrors] = useState<{ title?: string; body?: string }>({});
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const next = {
+      title: title.trim() ? undefined : 'Add a title.',
+      body: body.trim() ? undefined : 'Say a little about what you want to discuss.',
+    };
+    setErrors(next);
+    if (next.title || next.body) {
+      document.getElementById(next.title ? 'disc-title' : 'disc-body')?.focus();
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const d = await api.clubs.createDiscussion(slug, { title: title.trim(), body: body.trim() });
+      onPosted(d);
+      setTitle('');
+      setBody('');
+      onClose();
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't post. Try again."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Sheet
+      open={open}
+      onClose={onClose}
+      title="New discussion"
+      placement="center"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" form="new-discussion" disabled={busy}>
+            {busy ? 'Posting…' : 'Post'}
+          </Button>
+        </div>
+      }
+    >
+      <form id="new-discussion" noValidate onSubmit={submit} className="flex flex-col gap-4">
+        {error && <Alert tone="error">{error}</Alert>}
+        <Field label="Title" id="disc-title" error={errors.title}>
+          <Input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={140} />
+        </Field>
+        <Field label="Opening post" id="disc-body" error={errors.body}>
+          <Textarea value={body} onChange={(e) => setBody(e.target.value)} rows={6} />
+        </Field>
+      </form>
+    </Sheet>
+  );
+}
 
 export function ClubDetail({ club }: { club: Club }) {
   const { user } = useAuthStore();
-  const [tab, setTab] = useState<Tab>('discussions');
-  const [isMember, setIsMember] = useState(false);
-  const [myRole, setMyRole] = useState<string | null>(null);
-  const [memberCount, setMemberCount] = useState(club._count.members);
-  const [joining, setJoining] = useState(false);
-  const [discussions, setDiscussions] = useState<Discussion[]>([]);
-  const [discLoading, setDiscLoading] = useState(true);
-  const [showNewDisc, setShowNewDisc] = useState(false);
-  const [discTitle, setDiscTitle] = useState('');
-  const [discBody, setDiscBody] = useState('');
-  const [posting, setPosting] = useState(false);
-  const [postError, setPostError] = useState('');
+  const pathname = usePathname();
+  const [role, setRole] = useState<string | null>(null);
+  const [members, setMembers] = useState(club._count.members);
+  const [busy, setBusy] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [error, setError] = useState('');
+  const [discussions, setDiscussions] = useState<Discussion[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [composing, setComposing] = useState(false);
 
-  // Check membership
   useEffect(() => {
     if (!user) return;
     api.clubs
       .getMembership(club.slug)
-      .then((data) => {
-        setIsMember(data.isMember);
-        setMyRole(data.role);
-      })
+      .then((d) => setRole(d.isMember ? (d.role ?? 'MEMBER') : null))
       .catch(() => {});
   }, [user, club.slug]);
 
-  // Load discussions
   useEffect(() => {
     api.clubs
       .getDiscussions(club.slug)
       .then(setDiscussions)
-      .catch(() => {})
-      .finally(() => setDiscLoading(false));
+      .catch(() => setLoadFailed(true));
   }, [club.slug]);
 
-  const handleJoin = async () => {
-    if (!user) return;
-    setJoining(true);
+  const isMember = role !== null;
+  const isOwner = role === 'OWNER';
+
+  const join = async () => {
+    setBusy(true);
+    setError('');
     try {
-      await toast.promise(api.clubs.join(club.slug), {
-        loading: 'Joining club…',
-        success: 'Joined club!',
-        error: 'Failed to join',
-      });
-      setIsMember(true);
-      setMyRole('MEMBER');
-      setMemberCount((c) => c + 1);
-    } catch {
+      await api.clubs.join(club.slug);
+      setRole('MEMBER');
+      setMembers((c) => c + 1);
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't join. Try again."));
     } finally {
-      setJoining(false);
+      setBusy(false);
     }
   };
 
-  const handleLeave = async () => {
-    if (!confirm('Leave this club?')) return;
-    setJoining(true);
+  const leave = async () => {
+    setBusy(true);
+    setError('');
     try {
       await api.clubs.leave(club.slug);
-      setIsMember(false);
-      setMyRole(null);
-      setMemberCount((c) => c - 1);
-      toast.success('Left club');
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Failed to leave'));
+      setRole(null);
+      setMembers((c) => c - 1);
+      setConfirmLeave(false);
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't leave. Try again."));
     } finally {
-      setJoining(false);
+      setBusy(false);
     }
   };
 
-  const handlePostDiscussion = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!discTitle.trim() || !discBody.trim()) {
-      setPostError('Title and body are required');
-      return;
-    }
-    setPosting(true);
-    setPostError('');
-    try {
-      const discussion = await api.clubs.createDiscussion(club.slug, {
-        title: discTitle,
-        body: discBody,
-      });
-      setDiscussions((prev) => [discussion, ...prev]);
-      setDiscTitle('');
-      setDiscBody('');
-      setShowNewDisc(false);
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Failed to post'));
-    } finally {
-      setPosting(false);
-    }
-  };
-
-  const inputStyle = {
-    border: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--background))',
-    color: 'hsl(var(--foreground))',
-  };
-
-  const isOwner = myRole === 'OWNER';
+  let action: React.ReactNode;
+  if (!user) {
+    action = (
+      <ButtonLink href={`/login?next=${encodeURIComponent(pathname)}`}>Sign in to join</ButtonLink>
+    );
+  } else if (isOwner) {
+    action = <p className="text-sm text-ink-2">You run this club.</p>;
+  } else if (!isMember) {
+    action = (
+      <Button onClick={join} disabled={busy}>
+        {busy ? 'Joining…' : 'Join club'}
+      </Button>
+    );
+  } else if (confirmLeave) {
+    action = (
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-sm text-ink-2">Leave {club.name}?</span>
+        <Button variant="danger" size="sm" onClick={leave} disabled={busy}>
+          Leave
+        </Button>
+        <Button variant="ghost" size="sm" onClick={() => setConfirmLeave(false)}>
+          Stay
+        </Button>
+      </div>
+    );
+  } else {
+    action = (
+      <Button variant="secondary" onClick={() => setConfirmLeave(true)}>
+        Leave club
+      </Button>
+    );
+  }
 
   return (
-    <div className="max-w-4xl mx-auto px-4 py-10">
-      {/* ── Header ───────────────────────────────────── */}
-      <div
-        className="rounded-2xl p-6 mb-8"
-        style={{
-          border: '1px solid hsl(var(--border))',
-          backgroundColor: 'hsl(var(--background))',
-        }}
-      >
-        <div className="flex flex-col sm:flex-row items-start justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <h1 className="text-2xl font-bold">{club.name}</h1>
-              {!club.isPublic && (
-                <span
-                  className="text-xs px-2 py-0.5 rounded-full"
-                  style={{
-                    backgroundColor: 'hsl(var(--muted))',
-                    color: 'hsl(var(--muted-foreground))',
-                  }}
-                >
-                  Private
-                </span>
-              )}
-            </div>
-            {club.description && (
-              <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                {club.description}
-              </p>
-            )}
-            <p className="text-xs mt-2" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              {memberCount} members · {club._count.discussions} discussions · created by{' '}
-              <Link
-                href={`/users/${club.createdBy.id}`}
-                className="hover:text-blue-600 transition-colors"
-              >
-                {club.createdBy.name}
-              </Link>
-            </p>
-          </div>
-
-          {/* Action button */}
-          <div className="shrink-0">
-            {!user && (
-              <Link
-                href="/login"
-                className="px-5 py-2 rounded-xl text-sm font-medium text-white"
-                style={{ backgroundColor: '#2563eb' }}
-              >
-                Sign in to join
-              </Link>
-            )}
-            {user && !isMember && (
-              <button
-                onClick={handleJoin}
-                disabled={joining}
-                className="px-5 py-2 rounded-xl text-sm font-medium text-white transition-colors hover:opacity-90 disabled:opacity-50"
-                style={{ backgroundColor: '#2563eb' }}
-              >
-                {joining ? 'Joining…' : 'Join club'}
-              </button>
-            )}
-            {user && isMember && !isOwner && (
-              <button
-                onClick={handleLeave}
-                disabled={joining}
-                className="px-5 py-2 rounded-xl text-sm font-medium transition-colors disabled:opacity-50"
-                style={{
-                  border: '1px solid hsl(var(--border))',
-                  color: 'hsl(var(--foreground))',
-                }}
-              >
-                {joining ? '…' : 'Leave club'}
-              </button>
-            )}
-            {user && isOwner && (
-              <span
-                className="px-5 py-2 rounded-xl text-sm font-medium"
-                style={{
-                  backgroundColor: 'hsl(var(--muted))',
-                  color: 'hsl(var(--muted-foreground))',
-                }}
-              >
-                Owner
+    <Container className="py-8 sm:py-12">
+      <nav aria-label="Breadcrumb" className="mb-3 text-sm">
+        <Link href="/clubs" className="text-ink-2 hover:text-ink hover:underline">
+          Clubs
+        </Link>
+      </nav>
+      <header className="flex flex-wrap items-end justify-between gap-x-8 gap-y-4 border-b border-rule pb-6">
+        <div className="min-w-0 max-w-[65ch]">
+          <h1 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
+            {club.name}
+          </h1>
+          {club.description && <p className="mt-2 text-base text-ink-2">{club.description}</p>}
+          <p className="mt-3 text-sm text-ink-2">
+            {!club.isPublic && (
+              <span className="font-semibold">
+                <Lock className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
+                Private ·{' '}
               </span>
             )}
-          </div>
+            <span className="tabular">
+              {members.toLocaleString()} {members === 1 ? 'member' : 'members'}
+            </span>
+            {' · Started by '}
+            <Link href={`/user/${club.createdBy.id}`} className="prose-link">
+              {club.createdBy.name}
+            </Link>
+          </p>
         </div>
-      </div>
+        <div>{action}</div>
+      </header>
 
-      {/* ── Tabs ─────────────────────────────────────── */}
-      <div className="flex gap-1 mb-6 border-b" style={{ borderColor: 'hsl(var(--border))' }}>
-        {(['discussions', 'members'] as Tab[]).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className="px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 -mb-px"
-            style={{
-              borderColor: tab === t ? '#2563eb' : 'transparent',
-              color: tab === t ? '#2563eb' : 'hsl(var(--muted-foreground))',
-            }}
-          >
-            {t}
-          </button>
-        ))}
-      </div>
+      {error && (
+        <Alert tone="error" className="mt-6">
+          {error}
+        </Alert>
+      )}
 
-      {/* ── Discussions tab ───────────────────────────── */}
-      {tab === 'discussions' && (
-        <div className="flex flex-col gap-4">
-          {/* New discussion button */}
-          {isMember && (
-            <div className="flex justify-end">
-              <button
-                onClick={() => setShowNewDisc(!showNewDisc)}
-                className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
-              >
-                {showNewDisc ? 'Cancel' : '+ New discussion'}
-              </button>
-            </div>
-          )}
+      <div className="mt-8 grid gap-12 lg:grid-cols-[minmax(0,1fr)_17rem]">
+        <section aria-labelledby="disc-heading" className="min-w-0">
+          <div className="mb-3 flex items-center justify-between gap-4">
+            <h2 id="disc-heading" className="font-display text-2xl font-semibold">
+              Discussions
+            </h2>
+            {isMember && (
+              <Button size="sm" variant="secondary" onClick={() => setComposing(true)}>
+                <Plus className="size-4" aria-hidden />
+                New discussion
+              </Button>
+            )}
+          </div>
 
-          {/* New discussion form */}
-          {showNewDisc && (
-            <form
-              onSubmit={handlePostDiscussion}
-              className="flex flex-col gap-4 p-5 rounded-2xl"
-              style={{
-                border: '1px solid hsl(var(--border))',
-                backgroundColor: 'hsl(var(--background))',
-              }}
-            >
-              <h3 className="font-semibold">Start a discussion</h3>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">
-                  Title <span className="text-red-500">*</span>
-                </label>
-                <input
-                  value={discTitle}
-                  onChange={(e) => setDiscTitle(e.target.value)}
-                  placeholder="e.g. What did you think of chapter 3?"
-                  className="h-10 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-                  style={inputStyle}
-                />
-              </div>
-
-              <div className="flex flex-col gap-1.5">
-                <label className="text-sm font-medium">
-                  Body <span className="text-red-500">*</span>
-                </label>
-                <textarea
-                  value={discBody}
-                  onChange={(e) => setDiscBody(e.target.value)}
-                  placeholder="Share your thoughts…"
-                  rows={4}
-                  className="rounded-lg px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500"
-                  style={inputStyle}
-                />
-              </div>
-
-              {postError && <p className="text-xs text-red-500">{postError}</p>}
-
-              <div className="flex gap-2 justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowNewDisc(false)}
-                  className="px-4 py-2 rounded-lg text-sm"
-                  style={{
-                    border: '1px solid hsl(var(--border))',
-                    color: 'hsl(var(--foreground))',
-                  }}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={posting}
-                  className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-                >
-                  {posting ? 'Posting…' : 'Post discussion'}
-                </button>
-              </div>
-            </form>
-          )}
-
-          {/* Discussion list */}
-          {discLoading ? (
-            <div className="flex flex-col gap-3">
-              {[1, 2, 3].map((i) => (
-                <div
-                  key={i}
-                  className="h-24 rounded-xl animate-pulse"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                />
+          {loadFailed ? (
+            <Alert tone="error">Couldn&apos;t load discussions. Refresh to try again.</Alert>
+          ) : discussions === null ? (
+            <div aria-busy="true" className="border-t border-rule">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="h-24 animate-pulse border-b border-rule bg-sunken/50" />
               ))}
             </div>
           ) : discussions.length === 0 ? (
-            <div
-              className="text-center py-16 rounded-2xl"
-              style={{
-                border: '2px dashed hsl(var(--border))',
-                color: 'hsl(var(--muted-foreground))',
-              }}
+            <EmptyState
+              action={
+                isMember ? (
+                  <Button onClick={() => setComposing(true)}>Start a discussion</Button>
+                ) : undefined
+              }
             >
-              <p className="text-lg font-medium mb-1">No discussions yet</p>
-              {isMember ? (
-                <p className="text-sm">Start the first discussion above.</p>
-              ) : (
-                <p className="text-sm">Join the club to start a discussion.</p>
-              )}
-            </div>
+              {isMember
+                ? 'Nobody has started a discussion yet.'
+                : 'No discussions yet. Join to start one.'}
+            </EmptyState>
           ) : (
-            discussions.map((d) => (
-              <Link
-                key={d.id}
-                href={`/clubs/${club.slug}/discussions/${d.id}`}
-                className="p-4 rounded-xl flex flex-col gap-2 transition-all hover:-translate-y-0.5"
-                style={{
-                  border: '1px solid hsl(var(--border))',
-                  backgroundColor: 'hsl(var(--background))',
-                }}
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-medium leading-snug">{d.title}</h3>
-                  <span
-                    className="text-xs shrink-0"
-                    style={{ color: 'hsl(var(--muted-foreground))' }}
-                  >
-                    {d._count.comments} replies
-                  </span>
-                </div>
-                <p
-                  className="text-sm line-clamp-2"
-                  style={{ color: 'hsl(var(--muted-foreground))' }}
-                >
-                  {d.body}
-                </p>
-                {d.resource && (
-                  <Link
-                    href={`/resources/${d.resource.slug}`}
-                    className="text-xs text-blue-600 hover:underline"
-                  >
-                    Re: {d.resource.title}
-                  </Link>
-                )}
-                <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  by {d.author.name} ·{' '}
-                  {new Date(d.createdAt).toLocaleDateString('en-US', {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </p>
-              </Link>
-            ))
+            <ul className="border-t border-rule">
+              {discussions.map((d) => (
+                <li key={d.id} className="relative border-b border-rule py-4 hover:bg-sunken/50">
+                  <div className="flex items-baseline justify-between gap-4">
+                    <h3 className="font-semibold leading-snug">
+                      <Link
+                        href={`/clubs/${club.slug}/discussions/${d.id}`}
+                        className="stretched-link hover:underline"
+                      >
+                        {d.title}
+                      </Link>
+                    </h3>
+                    <span className="shrink-0 font-mono text-xs text-ink-2 tabular">
+                      {d._count.comments} {d._count.comments === 1 ? 'reply' : 'replies'}
+                    </span>
+                  </div>
+                  <p className="mt-1 line-clamp-2 text-sm text-ink-2">{d.body}</p>
+                  <p className="mt-1.5 text-xs text-ink-2">
+                    {d.author.name} · {day(d.createdAt)}
+                    {d.resource && (
+                      <>
+                        {' · On '}
+                        {/* Sits above the row's stretched link. */}
+                        <Link
+                          href={`/resources/${d.resource.slug}`}
+                          className="relative z-10 prose-link"
+                        >
+                          {d.resource.title}
+                        </Link>
+                      </>
+                    )}
+                  </p>
+                </li>
+              ))}
+            </ul>
           )}
-        </div>
-      )}
+        </section>
 
-      {/* ── Members tab ───────────────────────────────── */}
-      {tab === 'members' && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
-          {club.members.map((m) => (
-            <Link
-              key={m.user.id}
-              href={`/users/${m.user.id}`}
-              className="flex items-center gap-2 p-3 rounded-xl transition-colors hover:-translate-y-0.5"
-              style={{
-                border: '1px solid hsl(var(--border))',
-                backgroundColor: 'hsl(var(--background))',
-              }}
-            >
-              <div
-                className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-                style={{ backgroundColor: '#2563eb' }}
-              >
-                {m.user.name.charAt(0).toUpperCase()}
-              </div>
-              <div className="min-w-0">
-                <p className="text-sm font-medium truncate">{m.user.name}</p>
-                <p className="text-xs capitalize" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  {m.role.toLowerCase()}
-                </p>
-              </div>
-            </Link>
-          ))}
-        </div>
+        <aside aria-labelledby="members-heading" className="lg:border-l lg:border-rule lg:pl-8">
+          <h2 id="members-heading" className="mb-3 font-display text-xl font-semibold">
+            Members
+          </h2>
+          <ul className="flex flex-col">
+            {club.members.slice(0, MEMBER_PREVIEW).map((m) => (
+              <li key={m.user.id}>
+                <Link
+                  href={`/user/${m.user.id}`}
+                  className="flex min-h-11 items-center gap-3 rounded-control py-1 hover:bg-sunken/60"
+                >
+                  <Avatar name={m.user.name} src={m.user.avatarUrl} className="size-8 text-sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-semibold">
+                    {m.user.name}
+                  </span>
+                  {m.role !== 'MEMBER' && (
+                    <span className="text-xs capitalize text-ink-2">{m.role.toLowerCase()}</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {members > MEMBER_PREVIEW && (
+            <p className="mt-2 text-sm text-ink-2">
+              and {(members - MEMBER_PREVIEW).toLocaleString()} more
+            </p>
+          )}
+        </aside>
+      </div>
+
+      {isMember && (
+        <NewDiscussionSheet
+          open={composing}
+          onClose={() => setComposing(false)}
+          slug={club.slug}
+          onPosted={(d) => setDiscussions((prev) => [d, ...(prev ?? [])])}
+        />
       )}
-    </div>
+    </Container>
   );
 }

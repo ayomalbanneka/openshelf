@@ -41,7 +41,7 @@ jobs:
             It will be closed in **7 days** if there is no activity.
           close-pr-message: |
             🔒 Closing this PR due to inactivity. Reopen whenever you're ready to continue.
-          exempt-pr-labels: "pinned,hotfix,work-in-progress"
+          exempt-pr-labels: "pinned,hotfix,work-in-progress,security"
 
           # ── Shared ────────────────────────────────────────────────────────
           ascending: true           # Process oldest items first

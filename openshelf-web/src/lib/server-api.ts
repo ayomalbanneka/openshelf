@@ -109,6 +109,13 @@ export const serverApi = {
       if (!res.ok) throw new Error('Club not found');
       return res.json();
     },
+    getDiscussion: async (slug: string, discussionId: string) => {
+      const res = await fetch(`${BASE_URL}/clubs/${slug}/discussions/${discussionId}`, {
+        cache: 'no-store',
+      });
+      if (!res.ok) throw new Error('Discussion not found');
+      return res.json();
+    },
   },
 
   admin: {

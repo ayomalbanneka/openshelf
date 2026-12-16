@@ -1,7 +1,12 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { http } from '@/lib/api';
-import { Hash, RefreshCw, Trash2, Tags as TagsIcon } from 'lucide-react';
+import { getErrorMessage } from '@/lib/errors';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Table, THead, Th, Tr, Td, TableMessage } from '@/components/ui/Table';
+import { ConfirmAction, SearchBox, StatusLine, Toolbar, usePaged } from '@/components/admin/kit';
 
 interface Tag {
   id: string;
@@ -10,142 +15,113 @@ interface Tag {
   _count: { resources: number };
 }
 
-export default function TagsPage() {
-  const [tags, setTags] = useState<Tag[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [acting, setActing] = useState<string | null>(null);
+export default function TagsAdminPage() {
+  const list = usePaged<Tag>('/admin/tags', {}, 1000);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState<'name' | 'uses'>('uses');
+  const [status, setStatus] = useState('');
 
-  const fetch_ = () => {
-    setLoading(true);
-    http
-      .get('/admin/tags')
-      .then((r) => setTags(r.data))
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetch_();
-  }, []);
-
-  const handleDelete = async (id: string, name: string) => {
-    if (!confirm(`Delete tag "#${name}"?`)) return;
-    setActing(id);
+  const remove = async (t: Tag) => {
     try {
-      await http.delete(`/admin/tags/${id}`);
-      setTags((p) => p.filter((t) => t.id !== id));
-    } finally {
-      setActing(null);
+      await http.delete(`/admin/tags/${t.id}`);
+      list.mutate((items) => items.filter((x) => x.id !== t.id), -1);
+      setStatus(`Deleted “${t.name}”.`);
+    } catch (err) {
+      setStatus(getErrorMessage(err, `Couldn't delete “${t.name}”.`));
     }
   };
 
+  const q = query.trim().toLowerCase();
+  const rows = (list.items ?? [])
+    .filter((t) => !q || t.name.toLowerCase().includes(q))
+    .sort((a, b) =>
+      sort === 'uses' ? b._count.resources - a._count.resources : a.name.localeCompare(b.name)
+    );
+  const unused = (list.items ?? []).filter((t) => t._count.resources === 0).length;
+
   return (
-    <div className="flex flex-col gap-5">
-      <div>
-        <h1 className="text-2xl font-bold" style={{ color: 'var(--admin-text)' }}>
-          Tags
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-          {tags.length} tags in use across all resources.
-        </p>
-      </div>
-
-      <div className="flex justify-end">
-        <button
-          onClick={fetch_}
-          className="text-xs px-3 py-1.5 rounded-xl font-semibold inline-flex items-center gap-2"
-          style={{
-            backgroundColor: 'var(--admin-soft)',
-            color: 'var(--admin-text)',
-            border: '1px solid var(--admin-border)',
-          }}
+    <>
+      <PageHeader
+        eyebrow="Catalogue"
+        title="Tags"
+        description={
+          list.items
+            ? `${list.items.length.toLocaleString()} tags${unused ? `, ${unused} not used on anything` : ''}.`
+            : undefined
+        }
+      />
+      <Toolbar>
+        <SearchBox
+          id="tag-search"
+          label="Filter tags"
+          value={query}
+          onChange={setQuery}
+          placeholder="Tag name"
+        />
+      </Toolbar>
+      <StatusLine>{status}</StatusLine>
+      {list.error && (
+        <Alert
+          tone="error"
+          className="mb-4"
+          action={
+            <Button size="sm" variant="secondary" onClick={list.reload}>
+              Try again
+            </Button>
+          }
         >
-          <RefreshCw className="h-3.5 w-3.5" />
-          Refresh
-        </button>
-      </div>
-
-      {loading ? (
-        <div className="flex flex-wrap gap-2">
-          {[1, 2, 3, 4, 5, 6, 7, 8].map((i) => (
-            <div
-              key={i}
-              className="h-8 w-24 rounded-full animate-pulse"
-              style={{ backgroundColor: 'var(--admin-soft)' }}
-            />
-          ))}
-        </div>
-      ) : tags.length === 0 ? (
-        <div
-          className="py-16 text-center text-sm rounded-2xl"
-          style={{ border: '2px dashed var(--admin-border)', color: 'var(--admin-muted)' }}
-        >
-          No tags yet.
-        </div>
-      ) : (
-        <div
-          className="rounded-2xl overflow-hidden"
-          style={{
-            backgroundColor: 'var(--admin-surface)',
-            border: '1px solid var(--admin-border)',
-            boxShadow: 'var(--admin-card-shadow)',
-          }}
-        >
-          <div
-            className="grid grid-cols-12 gap-3 px-5 py-3 text-xs font-bold uppercase tracking-wider"
-            style={{
-              backgroundColor: 'var(--admin-soft)',
-              color: 'var(--admin-muted)',
-              borderBottom: '1px solid var(--admin-border)',
-            }}
-          >
-            <div className="col-span-5">Tag</div>
-            <div className="col-span-4">Slug</div>
-            <div className="col-span-2 text-center">Resources</div>
-            <div className="col-span-1" />
-          </div>
-          {tags.map((tag, i) => (
-            <div
-              key={tag.id}
-              className="grid grid-cols-12 gap-3 px-5 py-3 items-center text-sm"
-              style={{ borderTop: i === 0 ? 'none' : '1px solid var(--admin-border)' }}
-            >
-              <div className="col-span-5">
-                <span
-                  className="inline-flex items-center gap-1.5 text-sm font-medium px-3 py-1 rounded-full"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--admin-accent) 14%, transparent)',
-                    color: 'var(--admin-accent)',
-                  }}
-                >
-                  <Hash className="h-3.5 w-3.5" />
-                  {tag.name}
-                </span>
-              </div>
-              <div className="col-span-4 text-xs font-mono" style={{ color: 'var(--admin-muted)' }}>
-                {tag.slug}
-              </div>
-              <div className="col-span-2 text-center" style={{ color: 'var(--admin-text)' }}>
-                {tag._count.resources}
-              </div>
-              <div className="col-span-1 flex justify-end">
-                <button
-                  onClick={() => handleDelete(tag.id, tag.name)}
-                  disabled={acting === tag.id}
-                  className="text-xs px-2.5 py-1 rounded-lg font-medium inline-flex items-center gap-1.5 disabled:opacity-50"
-                  style={{
-                    backgroundColor: 'color-mix(in srgb, var(--admin-danger) 14%, transparent)',
-                    color: 'var(--admin-danger)',
-                  }}
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  {acting === tag.id ? 'Deleting...' : 'Delete'}
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
+          {list.error}
+        </Alert>
       )}
-    </div>
+      <Table label="Tags" minWidth="28rem" className="max-w-2xl">
+        <THead>
+          <tr>
+            <Th aria-sort={sort === 'name' ? 'ascending' : 'none'}>
+              <button
+                type="button"
+                onClick={() => setSort('name')}
+                className="uppercase hover:text-ink"
+              >
+                Tag
+              </button>
+            </Th>
+            <Th className="text-right" aria-sort={sort === 'uses' ? 'descending' : 'none'}>
+              <button
+                type="button"
+                onClick={() => setSort('uses')}
+                className="uppercase hover:text-ink"
+              >
+                Used on
+              </button>
+            </Th>
+            <Th>
+              <span className="sr-only">Actions</span>
+            </Th>
+          </tr>
+        </THead>
+        <tbody>
+          {list.items === null ? (
+            <TableMessage colSpan={3}>Loading…</TableMessage>
+          ) : rows.length === 0 ? (
+            <TableMessage colSpan={3}>{q ? 'No tags match.' : 'No tags yet.'}</TableMessage>
+          ) : (
+            rows.map((t) => (
+              <Tr key={t.id}>
+                <Td className="font-semibold">{t.name}</Td>
+                <Td className="text-right tabular">{t._count.resources}</Td>
+                <Td className="text-right">
+                  <ConfirmAction
+                    label="Delete"
+                    name={t.name}
+                    question={t._count.resources ? `Remove from ${t._count.resources}?` : 'Delete?'}
+                    onConfirm={() => remove(t)}
+                  />
+                </Td>
+              </Tr>
+            ))
+          )}
+        </tbody>
+      </Table>
+    </>
   );
 }

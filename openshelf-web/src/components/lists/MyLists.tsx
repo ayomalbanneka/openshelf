@@ -1,355 +1,273 @@
 'use client';
-import { useState, useEffect } from 'react';
-import { api } from '@/lib/api';
-import { toast } from '@/lib/toast';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { Lock, Plus } from 'lucide-react';
+import { api } from '@/lib/api';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Sheet } from '@/components/ui/Sheet';
+import { Field, Input, Textarea, Checkbox } from '@/components/ui/Field';
 import { Pagination } from '@/components/ui/Pagination';
+import { EmptyState } from '@/components/catalog/EmptyState';
 
 interface ReadingList {
   id: string;
   title: string;
   description?: string;
   isPublic: boolean;
-  createdAt: string;
   updatedAt: string;
   _count: { items: number };
 }
 
 const LIMIT = 10;
 
-export function MyLists() {
-  const [lists, setLists] = useState<ReadingList[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(1);
-  const [page, setPage] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
+function CreateListSheet({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => void;
+}) {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [isPublic, setIsPublic] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [formError, setFormError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [titleError, setTitleError] = useState('');
 
-  const fetchLists = async (p: number) => {
-    setLoading(true);
-    try {
-      const result = await api.lists.getMine(p, LIMIT);
-      setLists(result.data);
-      setTotal(result.meta.total);
-      setTotalPages(result.meta.pages);
-    } catch {
-      toast.error('Failed to load lists');
-    } finally {
-      setLoading(false);
-    }
+  const close = () => {
+    setTitle('');
+    setDescription('');
+    setIsPublic(true);
+    setError('');
+    setTitleError('');
+    onClose();
   };
 
-  useEffect(() => {
-    fetchLists(page);
-  }, [page]);
-
-  const handleCreate = async (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      setFormError('Title is required');
+      setTitleError('Give the list a name.');
+      document.getElementById('list-title')?.focus();
       return;
     }
-    setCreating(true);
-    setFormError('');
+    setBusy(true);
+    setError('');
     try {
-      await api.lists.create({ title, description, isPublic });
-      toast.success('List created');
-      setTitle('');
-      setDescription('');
-      setIsPublic(true);
-      setShowForm(false);
-      // Refresh back to page 1
-      setPage(1);
-      fetchLists(1);
+      await api.lists.create({ title: title.trim(), description: description.trim(), isPublic });
+      onCreated();
+      close();
     } catch {
-      toast.error('Failed to create list');
+      setError("Couldn't create the list. Try again.");
     } finally {
-      setCreating(false);
+      setBusy(false);
     }
-  };
-
-  const handleDelete = async (id: string) => {
-    if (!confirm('Delete this list?')) return;
-    try {
-      await api.lists.remove(id);
-      toast.success('List deleted');
-      // If deleting the last item on a page, go back
-      const newTotal = total - 1;
-      const newPage = Math.min(page, Math.ceil(newTotal / LIMIT)) || 1;
-      setPage(newPage);
-      fetchLists(newPage);
-    } catch {
-      toast.error('Failed to delete list');
-    }
-  };
-
-  const inputStyle = {
-    border: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--background))',
-    color: 'hsl(var(--foreground))',
   };
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header row */}
-      <div className="flex items-center justify-between">
-        <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          {total} list{total !== 1 ? 's' : ''}
-        </p>
-        <button
-          onClick={() => setShowForm(!showForm)}
-          className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors"
-        >
-          {showForm ? 'Cancel' : '+ New list'}
-        </button>
-      </div>
+    <Sheet
+      open={open}
+      onClose={close}
+      title="New list"
+      placement="center"
+      footer={
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={close}>
+            Cancel
+          </Button>
+          <Button type="submit" form="create-list" disabled={busy}>
+            {busy ? 'Creating…' : 'Create list'}
+          </Button>
+        </div>
+      }
+    >
+      <form id="create-list" noValidate onSubmit={submit} className="flex flex-col gap-4">
+        {error && <Alert tone="error">{error}</Alert>}
+        <Field label="Name" id="list-title" error={titleError}>
+          <Input
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              if (titleError) setTitleError('');
+            }}
+            maxLength={120}
+            autoComplete="off"
+          />
+        </Field>
+        <Field label="Description" id="list-desc" optional>
+          <Textarea value={description} onChange={(e) => setDescription(e.target.value)} rows={3} />
+        </Field>
+        <Checkbox
+          id="list-public"
+          checked={isPublic}
+          onChange={(e) => setIsPublic(e.target.checked)}
+          label="Public"
+          description="Anyone with the link can see it. Turn off to keep it to yourself."
+        />
+      </form>
+    </Sheet>
+  );
+}
 
-      {/* Create form */}
-      {showForm && (
-        <form
-          onSubmit={handleCreate}
-          className="flex flex-col gap-4 p-5 rounded-2xl"
-          style={{
-            border: '1px solid hsl(var(--border))',
-            backgroundColor: 'hsl(var(--background))',
-          }}
-        >
-          <h2 className="font-semibold">Create a new list</h2>
+export function MyLists() {
+  const [lists, setLists] = useState<ReadingList[] | null>(null);
+  const [total, setTotal] = useState(0);
+  const [pages, setPages] = useState(1);
+  const [page, setPage] = useState(1);
+  const [error, setError] = useState('');
+  const [status, setStatus] = useState('');
+  const [creating, setCreating] = useState(false);
+  const [confirming, setConfirming] = useState<string | null>(null);
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">
-              Title <span className="text-red-500">*</span>
-            </label>
-            <input
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Books to read in 2025"
-              className="h-10 rounded-lg px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500"
-              style={inputStyle}
-            />
-          </div>
+  const load = useCallback((p: number) => {
+    api.lists
+      .getMine(p, LIMIT)
+      .then((r) => {
+        setLists(r.data);
+        setTotal(r.meta.total);
+        setPages(r.meta.pages);
+        setError('');
+      })
+      .catch(() => setError("Couldn't load your lists."));
+  }, []);
 
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Description</label>
-            <textarea
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Optional description…"
-              rows={2}
-              className="rounded-lg px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500"
-              style={inputStyle}
-            />
-          </div>
+  useEffect(() => load(page), [load, page]);
 
-          <label className="flex items-center gap-2 cursor-pointer text-sm">
-            <input
-              type="checkbox"
-              checked={isPublic}
-              onChange={(e) => setIsPublic(e.target.checked)}
-              className="rounded"
-            />
-            Make this list public
-          </label>
+  const remove = async (list: ReadingList) => {
+    try {
+      await api.lists.remove(list.id);
+      setConfirming(null);
+      setStatus(`Deleted “${list.title}”.`);
+      const next = Math.min(page, Math.ceil((total - 1) / LIMIT)) || 1;
+      if (next === page) load(page);
+      else setPage(next);
+    } catch {
+      setError(`Couldn't delete “${list.title}”. Try again.`);
+    }
+  };
 
-          {formError && <p className="text-xs text-red-500">{formError}</p>}
+  return (
+    <>
+      <PageHeader
+        eyebrow="Library"
+        title="Reading lists"
+        description="Group resources for a course, an exam or a holiday. Public lists can be shared by link."
+        actions={
+          <Button onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden />
+            New list
+          </Button>
+        }
+      />
 
-          <div className="flex gap-2 justify-end">
-            <button
-              type="button"
-              onClick={() => setShowForm(false)}
-              className="px-4 py-2 rounded-lg text-sm transition-colors"
-              style={{
-                border: '1px solid hsl(var(--border))',
-                color: 'hsl(var(--foreground))',
-              }}
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={creating}
-              className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              {creating ? 'Creating…' : 'Create list'}
-            </button>
-          </div>
-        </form>
+      <p role="status" className="sr-only">
+        {status}
+      </p>
+      {error && (
+        <Alert tone="error" className="mb-6">
+          {error}
+        </Alert>
       )}
 
-      {/* Lists */}
-      {loading ? (
-        <div className="flex flex-col gap-3">
-          {Array.from({ length: 5 }).map((_, i) => (
-            <div
-              key={i}
-              className="h-20 rounded-xl animate-pulse"
-              style={{ backgroundColor: 'hsl(var(--muted))' }}
-            />
-          ))}
-        </div>
+      {lists === null ? (
+        !error && (
+          <div aria-busy="true" className="flex flex-col">
+            {Array.from({ length: 4 }, (_, i) => (
+              <div key={i} className="h-[4.5rem] animate-pulse border-b border-rule bg-sunken/50" />
+            ))}
+          </div>
+        )
       ) : lists.length === 0 ? (
-        <div
-          className="text-center py-16 rounded-2xl"
-          style={{
-            border: '2px dashed hsl(var(--border))',
-            color: 'hsl(var(--muted-foreground))',
-          }}
-        >
-          <p className="text-lg font-medium mb-1">No lists yet</p>
-          <p className="text-sm">Create your first reading list above.</p>
-        </div>
+        <EmptyState action={<Button onClick={() => setCreating(true)}>Create a list</Button>}>
+          You don&apos;t have any lists yet.
+        </EmptyState>
       ) : (
         <>
-          <div className="flex flex-col gap-3">
+          <p className="mb-2 font-mono text-xs uppercase text-ink-2 tabular">
+            {total} {total === 1 ? 'list' : 'lists'}
+          </p>
+          <ul className="border-t border-rule">
             {lists.map((list) => (
-              <div
+              <li
                 key={list.id}
-                className="flex items-center justify-between gap-4 p-4 rounded-xl"
-                style={{
-                  border: '1px solid hsl(var(--border))',
-                  backgroundColor: 'hsl(var(--background))',
-                }}
+                className="relative flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-rule py-3 hover:bg-sunken/50"
               >
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <Link
-                      href={`/lists/${list.id}`}
-                      className="font-medium hover:text-blue-600 transition-colors truncate"
-                    >
-                      {list.title}
-                    </Link>
-                    {!list.isPublic && (
-                      <span
-                        className="text-xs px-2 py-0.5 rounded-full shrink-0"
-                        style={{
-                          backgroundColor: 'hsl(var(--muted))',
-                          color: 'hsl(var(--muted-foreground))',
-                        }}
-                      >
-                        Private
-                      </span>
-                    )}
-                  </div>
+                <div className="min-w-0 flex-1">
+                  <Link
+                    href={`/lists/${list.id}`}
+                    className="stretched-link font-display text-lg font-semibold hover:underline"
+                  >
+                    {list.title}
+                  </Link>
                   {list.description && (
-                    <p
-                      className="text-sm mt-0.5 truncate"
-                      style={{ color: 'hsl(var(--muted-foreground))' }}
-                    >
-                      {list.description}
-                    </p>
+                    <p className="truncate text-sm text-ink-2">{list.description}</p>
                   )}
-                  <p className="text-xs mt-1" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                    {list._count.items} {list._count.items === 1 ? 'item' : 'items'} · Updated{' '}
-                    {new Date(list.updatedAt).toLocaleDateString('en-US', {
+                  <p className="mt-0.5 text-xs text-ink-2">
+                    {!list.isPublic && (
+                      <>
+                        <Lock className="mr-1 inline size-3.5 align-[-2px]" aria-hidden />
+                        {'Private · '}
+                      </>
+                    )}
+                    <span className="tabular">
+                      {list._count.items} {list._count.items === 1 ? 'item' : 'items'}
+                    </span>
+                    {' · Updated '}
+                    {new Date(list.updatedAt).toLocaleDateString(undefined, {
                       month: 'short',
                       day: 'numeric',
                     })}
                   </p>
                 </div>
-
-                <button
-                  onClick={() => handleDelete(list.id)}
-                  className="text-xs px-3 py-1.5 rounded-lg transition-colors shrink-0 hover:bg-red-50 hover:text-red-600"
-                  style={{ color: 'hsl(var(--muted-foreground))' }}
-                >
-                  Delete
-                </button>
-              </div>
+                {/* Above the stretched link so it stays clickable. */}
+                <div className="relative z-10 flex items-center gap-2">
+                  {confirming === list.id ? (
+                    <>
+                      <span className="text-sm text-ink-2">Delete this list?</span>
+                      <Button size="sm" variant="danger" onClick={() => remove(list)}>
+                        Delete
+                      </Button>
+                      <Button size="sm" variant="ghost" onClick={() => setConfirming(null)}>
+                        Keep
+                      </Button>
+                    </>
+                  ) : (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setConfirming(list.id)}
+                      aria-label={`Delete ${list.title}`}
+                    >
+                      Delete
+                    </Button>
+                  )}
+                </div>
+              </li>
             ))}
-          </div>
-
-          {/* Pagination */}
-          {totalPages > 1 && (
+          </ul>
+          {pages > 1 && (
             <Pagination
               currentPage={page}
-              totalPages={totalPages}
-              onPageChange={(p) => setPage(p)}
+              totalPages={pages}
+              onPageChange={setPage}
+              className="mt-6"
             />
           )}
         </>
       )}
-    </div>
-  );
-}
 
-// ── Pagination component (reserved for future use) ───────────
-// eslint-disable-next-line @typescript-eslint/no-unused-vars
-function _ListsPagination({
-  currentPage,
-  totalPages,
-  onPageChange,
-}: {
-  currentPage: number;
-  totalPages: number;
-  onPageChange: (page: number) => void;
-}) {
-  const pages: (number | '...')[] = [];
-  for (let i = 1; i <= totalPages; i++) {
-    if (i === 1 || i === totalPages || (i >= currentPage - 1 && i <= currentPage + 1)) {
-      pages.push(i);
-    } else if (i === currentPage - 2 || i === currentPage + 2) {
-      pages.push('...');
-    }
-  }
-
-  return (
-    <div className="flex items-center justify-center gap-1.5 pt-2">
-      <button
-        onClick={() => onPageChange(currentPage - 1)}
-        disabled={currentPage === 1}
-        className="px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-        style={{
-          border: '1px solid hsl(var(--border))',
-          color: 'hsl(var(--foreground))',
+      <CreateListSheet
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={() => {
+          setStatus('List created.');
+          if (page === 1) load(1);
+          else setPage(1);
         }}
-      >
-        ← Prev
-      </button>
-
-      {pages.map((p, i) =>
-        p === '...' ? (
-          <span
-            key={`dots-${i}`}
-            className="px-2 text-sm"
-            style={{ color: 'hsl(var(--muted-foreground))' }}
-          >
-            …
-          </span>
-        ) : (
-          <button
-            key={p}
-            onClick={() => onPageChange(p)}
-            className="h-9 w-9 flex items-center justify-center rounded-lg text-sm font-medium transition-colors"
-            style={
-              p === currentPage
-                ? { backgroundColor: '#2563eb', color: '#fff' }
-                : {
-                    border: '1px solid hsl(var(--border))',
-                    color: 'hsl(var(--foreground))',
-                  }
-            }
-          >
-            {p}
-          </button>
-        )
-      )}
-
-      <button
-        onClick={() => onPageChange(currentPage + 1)}
-        disabled={currentPage === totalPages}
-        className="px-3 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-        style={{
-          border: '1px solid hsl(var(--border))',
-          color: 'hsl(var(--foreground))',
-        }}
-      >
-        Next →
-      </button>
-    </div>
+      />
+    </>
   );
 }

@@ -45,6 +45,7 @@ export interface Resource {
   author?: string;
   publisher?: string;
   isbn?: string;
+  edition?: string;
   publicationYear?: number;
   viewCount: number;
   downloadCount: number;
@@ -54,6 +55,19 @@ export interface Resource {
   _count?: { reviews: number; bookmarks: number };
   createdAt: string;
   lessons?: Lesson[];
+  examPaper?: ExamPaper | null;
+}
+
+export type ExamType = 'PAST_PAPER' | 'MODEL_PAPER' | 'ASSIGNMENT' | 'QUIZ';
+
+export interface ExamPaper {
+  subject: string;
+  year: number;
+  grade?: string | null;
+  institution?: string | null;
+  semester?: string | null;
+  examType?: ExamType;
+  markSchemeUrl?: string | null;
 }
 
 export interface Lesson {

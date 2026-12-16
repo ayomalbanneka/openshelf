@@ -1,342 +1,218 @@
 'use client';
-import { useState, Suspense } from 'react';
+import { Suspense, useState } from 'react';
+import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import { toast } from '@/lib/toast';
-import { CheckCircle, Loader2, Star, Sparkles, Heart, Server, BookOpen } from 'lucide-react';
-import Link from 'next/link';
+import { getErrorMessage } from '@/lib/errors';
+import { cn } from '@/lib/utils';
+import { Container } from '@/components/ui/Container';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Spinner } from '@/components/ui/Spinner';
 
 type Tier = 'SUPPORTER' | 'PATRON';
 
-function GithubIcon({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className={className}>
-      <path d="M12 2C6.48 2 2 6.58 2 12.25c0 4.53 2.87 8.37 6.84 9.73.5.1.68-.22.68-.48 0-.24-.01-.87-.01-1.71-2.78.62-3.37-1.38-3.37-1.38-.45-1.18-1.1-1.5-1.1-1.5-.9-.63.07-.62.07-.62 1 .07 1.52 1.05 1.52 1.05.88 1.55 2.31 1.1 2.87.84.09-.66.35-1.1.64-1.35-2.22-.26-4.56-1.14-4.56-5.08 0-1.12.38-2.03 1-2.75-.1-.26-.44-1.31.1-2.73 0 0 .83-.27 2.7 1.05a9.13 9.13 0 0 1 4.91 0c1.87-1.32 2.7-1.05 2.7-1.05.54 1.42.2 2.47.1 2.73.63.72 1 1.63 1 2.75 0 3.95-2.35 4.81-4.59 5.06.36.32.68.94.68 1.9 0 1.37-.01 2.48-.01 2.82 0 .26.18.59.69.48A10.1 10.1 0 0 0 22 12.25C22 6.58 17.52 2 12 2Z" />
-    </svg>
-  );
-}
-
-// ── Checkout result banner ────────────────────────────────────────────────────
-
-function CheckoutBanner() {
-  const params = useSearchParams();
-  const result = params.get('checkout');
-  if (!result) return null;
-
-  if (result === 'success') {
-    return (
-      <div
-        className="rounded-xl px-4 py-3 text-sm flex items-center gap-2 mb-8"
-        style={{ background: 'hsl(142 71% 45% / 0.12)', color: 'hsl(142 71% 35%)' }}
-      >
-        <CheckCircle size={15} />
-        Thank you for supporting OpenShelf! Your badge will appear on your profile shortly.
-      </div>
-    );
-  }
-  if (result === 'canceled') {
-    return (
-      <div
-        className="rounded-xl px-4 py-3 text-sm mb-8"
-        style={{ background: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
-      >
-        Checkout was canceled — no charge was made.
-      </div>
-    );
-  }
-  return null;
-}
-
-// ── Tier card ─────────────────────────────────────────────────────────────────
-
-function TierCard({
-  tier,
-  price,
-  label,
-  perks,
-  highlight,
-  loading,
-  isActive,
-  onSubscribe,
-}: {
-  tier: Tier;
-  price: string;
-  label: string;
-  perks: string[];
-  highlight: boolean;
-  loading: boolean;
-  isActive: boolean;
-  onSubscribe: (tier: Tier) => void;
-}) {
-  // Use direct color values for better visibility
-  const primaryColor = '#3b82f6'; // Blue-500 as fallback, adjust to your theme
-  const borderColor = highlight ? primaryColor : '#e5e7eb';
-  const bgColor = highlight ? 'rgba(59, 130, 246, 0.04)' : 'transparent';
-
-  return (
-    <div
-      className={`rounded-2xl p-6 flex flex-col gap-5 ${highlight ? 'ring-2 ring-blue-500/20' : ''}`}
-      style={{
-        border: `${highlight ? '2px' : '1px'} solid ${borderColor}`,
-        background: bgColor,
-        boxShadow: highlight ? '0 4px 12px rgba(59, 130, 246, 0.15)' : 'none',
-      }}
-    >
-      <div>
-        <div className="flex items-center gap-2 mb-2">
-          {highlight ? (
-            <Sparkles size={16} style={{ color: primaryColor }} />
-          ) : (
-            <Star size={16} style={{ color: 'hsl(var(--muted-foreground))' }} />
-          )}
-          <span className="text-sm font-semibold">{label}</span>
-          {highlight && (
-            <span
-              className="text-xs font-medium px-2 py-0.5 rounded-full ml-auto"
-              style={{ background: 'rgba(59, 130, 246, 0.12)', color: primaryColor }}
-            >
-              Most popular
-            </span>
-          )}
-        </div>
-        <p className="text-3xl font-bold">
-          {price}
-          <span
-            className="text-sm font-normal ml-1"
-            style={{ color: 'hsl(var(--muted-foreground))' }}
-          >
-            / month
-          </span>
-        </p>
-      </div>
-
-      <ul className="flex flex-col gap-2.5 flex-1">
-        {perks.map((perk) => (
-          <li key={perk} className="flex items-start gap-2 text-sm">
-            <CheckCircle size={14} className="mt-0.5 shrink-0" style={{ color: primaryColor }} />
-            {perk}
-          </li>
-        ))}
-      </ul>
-
-      <button
-        onClick={() => onSubscribe(tier)}
-        disabled={loading || isActive}
-        className="h-11 rounded-xl text-sm font-medium transition-all flex items-center justify-center gap-2"
-        style={{
-          background: highlight ? primaryColor : 'transparent',
-          color: highlight ? 'white' : 'hsl(var(--foreground))',
-          border: `${highlight ? '2px' : '1px'} solid ${borderColor}`,
-          opacity: loading || isActive ? 0.6 : 1,
-          cursor: loading || isActive ? 'not-allowed' : 'pointer',
-        }}
-      >
-        {loading && <Loader2 size={14} className="animate-spin" />}
-        {isActive ? 'Current plan' : 'Support OpenShelf'}
-      </button>
-    </div>
-  );
-}
-
-// ── What your support funds ───────────────────────────────────────────────────
-
-const FUND_ITEMS = [
+const TIERS: { tier: Tier; name: string; price: string; perks: string[] }[] = [
   {
-    icon: Server,
-    label: 'Hosting & infrastructure',
-    desc: 'Keeps the servers, storage, and CDN running.',
+    tier: 'SUPPORTER',
+    name: 'Supporter',
+    price: '$3',
+    perks: [
+      'Supporter badge on your profile',
+      'Higher upload size limit',
+      'Listed on the public Supporters page',
+    ],
   },
   {
-    icon: BookOpen,
-    label: 'Content availability',
-    desc: 'Ensures all books stay free and accessible.',
-  },
-  {
-    icon: GithubIcon,
-    label: 'Open-source development',
-    desc: 'Funds maintainer time on new features and fixes.',
-  },
-  {
-    icon: Heart,
-    label: 'Community growth',
-    desc: 'Helps us onboard contributors and build the platform.',
+    tier: 'PATRON',
+    name: 'Patron',
+    price: '$8',
+    perks: [
+      'Everything in Supporter',
+      'Priority review queue for your uploads',
+      'Early access to new features',
+      'Patron badge on your profile',
+    ],
   },
 ];
 
-// ── Main ──────────────────────────────────────────────────────────────────────
+const FUNDS = [
+  ['Hosting and storage', 'Servers, file storage and bandwidth for every PDF and recording.'],
+  ['Keeping it free', 'No paywalls and no ads, for every reader.'],
+  ['Open-source work', 'Maintainer time on fixes and new features.'],
+  ['Contributors', 'Helping new contributors and moderators get started.'],
+];
 
-function SupportPageInner() {
+const FAQ = [
+  [
+    'Is OpenShelf really free?',
+    'Yes. Every resource and every feature is free for everyone. Plans are voluntary and pay for running the service.',
+  ],
+  [
+    'Can I cancel any time?',
+    'Yes, from Settings, Support OpenShelf. You keep the perks until the end of the period you paid for.',
+  ],
+  [
+    'How do I pay?',
+    'By card, through Stripe. Your card details go to Stripe and never reach our servers.',
+  ],
+  [
+    'Does a plan change what I can read?',
+    'No. Plans add profile perks and a faster review queue for uploads, never access to content.',
+  ],
+];
+
+function CheckoutResult() {
+  const result = useSearchParams().get('checkout');
+  if (result === 'success')
+    return (
+      <Alert tone="success" title="Thank you for supporting OpenShelf" className="mb-8">
+        Your badge will show on your profile in a minute or two.
+      </Alert>
+    );
+  if (result === 'canceled')
+    return <Alert className="mb-8">Checkout was cancelled, and you weren&apos;t charged.</Alert>;
+  return null;
+}
+
+export function SupportPage() {
   const { user } = useAuthStore();
   const [loadingTier, setLoadingTier] = useState<Tier | null>(null);
-
+  const [error, setError] = useState('');
   const sub = user?.subscription;
-  const isActive = sub?.status === 'ACTIVE' || sub?.status === 'PAST_DUE';
+  const subscribed = sub?.status === 'ACTIVE' || sub?.status === 'PAST_DUE';
 
-  const handleSubscribe = async (tier: Tier) => {
+  const subscribe = async (tier: Tier) => {
     if (!user) {
-      // Redirect to login, then back here
-      window.location.href = `/login?next=/support`;
+      window.location.assign('/login?next=/support');
       return;
     }
     setLoadingTier(tier);
+    setError('');
     try {
       const { url } = await api.payments.checkout(tier);
-      window.location.href = url;
-    } catch {
-      toast.error('Could not start checkout. Please try again.');
+      window.location.assign(url);
+    } catch (err) {
+      setError(getErrorMessage(err, "Checkout didn't open. Try again."));
       setLoadingTier(null);
     }
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-12">
+    <Container size="reading" className="py-10 sm:py-14">
       <Suspense>
-        <CheckoutBanner />
+        <CheckoutResult />
       </Suspense>
 
-      {/* ── Hero ─────────────────────────────────────────────── */}
-      <div className="text-center mb-12">
-        <div
-          className="inline-flex items-center justify-center w-12 h-12 rounded-2xl mb-4"
-          style={{ background: 'hsl(var(--primary) / 0.1)' }}
-        >
-          <Heart size={22} style={{ color: 'hsl(var(--primary))' }} />
-        </div>
-        <h1 className="text-3xl font-bold mb-3">Support OpenShelf</h1>
-        <p className="text-base max-w-xl mx-auto" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          OpenShelf is free and open-source. Subscriptions are optional — they fund hosting costs
-          and unlock small perks. All content stays free for everyone, always.
+      <header className="mb-10">
+        <h1 className="font-display text-4xl font-semibold tracking-tight sm:text-5xl">
+          Support OpenShelf
+        </h1>
+        <p className="mt-4 max-w-[52ch] text-lg text-ink-2">
+          OpenShelf is free and open source, and it stays that way. A plan is optional: it pays for
+          hosting and adds a few small perks. It never unlocks content, because nothing is locked.
         </p>
-      </div>
+      </header>
 
-      {/* ── Active subscription notice ────────────────────────── */}
-      {isActive && (
-        <div
-          className="rounded-xl px-4 py-3 text-sm flex items-center justify-between mb-8"
-          style={{
-            background: 'hsl(142 71% 45% / 0.1)',
-            border: '1px solid hsl(142 71% 45% / 0.3)',
-          }}
-        >
-          <div className="flex items-center gap-2" style={{ color: 'hsl(142 71% 35%)' }}>
-            <CheckCircle size={15} />
-            You&apos;re already supporting OpenShelf as a{' '}
-            {sub!.tier === 'PATRON' ? 'Patron' : 'Supporter'}. Thank you!
-          </div>
-          <Link
-            href="/settings"
-            className="text-xs font-medium underline underline-offset-2"
-            style={{ color: 'hsl(142 71% 35%)' }}
-          >
-            Manage
-          </Link>
-        </div>
+      {subscribed && sub && (
+        <Alert
+          tone="success"
+          title={`You're a ${sub.tier === 'PATRON' ? 'Patron' : 'Supporter'}. Thank you.`}
+          className="mb-8"
+          action={
+            <Link href="/settings?section=subscription" className="text-sm font-semibold underline">
+              Manage your plan
+            </Link>
+          }
+        />
+      )}
+      {error && (
+        <Alert tone="error" className="mb-6">
+          {error}
+        </Alert>
       )}
 
-      {/* ── Tier cards ───────────────────────────────────────── */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-5 mb-12">
-        <TierCard
-          tier="SUPPORTER"
-          price="$3"
-          label="Supporter"
-          highlight={false}
-          loading={loadingTier === 'SUPPORTER'}
-          isActive={isActive && sub?.tier === 'SUPPORTER'}
-          onSubscribe={handleSubscribe}
-          perks={[
-            'Supporter badge on your profile',
-            'Higher upload size limit',
-            'Listed on the public Supporters page',
-          ]}
-        />
-        <TierCard
-          tier="PATRON"
-          price="$8"
-          label="Patron"
-          highlight={true}
-          loading={loadingTier === 'PATRON'}
-          isActive={isActive && sub?.tier === 'PATRON'}
-          onSubscribe={handleSubscribe}
-          perks={[
-            'Everything in Supporter',
-            'Priority review queue',
-            'Early access to new features',
-            'Patron badge on your profile',
-          ]}
-        />
-      </div>
-
-      {/* ── What your support funds ──────────────────────────── */}
-      <div className="mb-12">
-        <h2 className="text-lg font-bold mb-5">What your support funds</h2>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          {FUND_ITEMS.map(({ icon: Icon, label, desc }) => (
-            <div
-              key={label}
-              className="flex items-start gap-3 p-4 rounded-xl"
-              style={{ border: '1px solid hsl(var(--border))', background: 'hsl(var(--card))' }}
+      <ul className="grid gap-4 sm:grid-cols-2">
+        {TIERS.map((t) => {
+          const current = subscribed && sub?.tier === t.tier;
+          return (
+            <li
+              key={t.tier}
+              className={cn(
+                'flex flex-col rounded-control border bg-surface p-5',
+                current ? 'border-ink shadow-[inset_0_0_0_1px_var(--ink)]' : 'border-rule'
+              )}
             >
-              <div
-                className="shrink-0 mt-0.5 w-8 h-8 rounded-lg flex items-center justify-center"
-                style={{ background: 'hsl(var(--primary) / 0.08)' }}
-              >
-                <Icon size={16} style={{ color: 'hsl(var(--primary))' }} />
-              </div>
-              <div>
-                <p className="text-sm font-medium">{label}</p>
-                <p className="text-xs mt-0.5" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  {desc}
-                </p>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── FAQ ──────────────────────────────────────────────── */}
-      <div>
-        <h2 className="text-lg font-bold mb-5">Common questions</h2>
-        <div className="flex flex-col gap-4">
-          {[
-            {
-              q: 'Is OpenShelf really free?',
-              a: 'Yes. All books and features are free for every user. Subscriptions are voluntary and only fund the infrastructure.',
-            },
-            {
-              q: 'Can I cancel at any time?',
-              a: 'Absolutely. Cancel from Settings → Subscription at any time. You keep your perks until the end of the current billing period.',
-            },
-            {
-              q: 'What payment methods are accepted?',
-              a: 'All major credit and debit cards via Stripe. No card data ever touches our servers.',
-            },
-            {
-              q: 'Will my tier affect what content I can access?',
-              a: 'No. Tiers unlock profile perks and platform benefits only — never content access.',
-            },
-          ].map(({ q, a }) => (
-            <div
-              key={q}
-              className="p-4 rounded-xl"
-              style={{ border: '1px solid hsl(var(--border))' }}
-            >
-              <p className="text-sm font-semibold mb-1">{q}</p>
-              <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                {a}
+              <h2 className="font-display text-2xl font-semibold">{t.name}</h2>
+              <p className="mt-1">
+                <span className="font-display text-4xl font-semibold tabular">{t.price}</span>
+                <span className="ml-1 text-ink-2">a month</span>
               </p>
+              <ul className="mt-5 flex flex-1 flex-col gap-2 text-sm">
+                {t.perks.map((p) => (
+                  <li key={p} className="flex gap-2.5">
+                    <span aria-hidden className="mt-2 h-px w-3 shrink-0 bg-ink-2" />
+                    {p}
+                  </li>
+                ))}
+              </ul>
+              <Button
+                className="mt-6"
+                block
+                variant={current ? 'secondary' : 'primary'}
+                disabled={current || loadingTier !== null}
+                onClick={() => subscribe(t.tier)}
+                aria-label={
+                  current
+                    ? `${t.name}: your current plan`
+                    : `Become a ${t.name}, ${t.price} a month`
+                }
+              >
+                {loadingTier === t.tier && <Spinner />}
+                {current ? 'Your current plan' : `Become a ${t.name}`}
+              </Button>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-sm text-ink-2">Paid by card through Stripe. Cancel any time.</p>
+
+      <section className="mt-14" aria-labelledby="funds">
+        <h2 id="funds" className="font-display text-2xl font-semibold">
+          Where the money goes
+        </h2>
+        <dl className="mt-5 grid gap-x-8 gap-y-5 sm:grid-cols-2">
+          {FUNDS.map(([term, desc]) => (
+            <div key={term} className="border-t border-rule pt-3">
+              <dt className="font-semibold">{term}</dt>
+              <dd className="mt-1 text-sm text-ink-2">{desc}</dd>
             </div>
           ))}
-        </div>
-      </div>
-    </div>
-  );
-}
+        </dl>
+      </section>
 
-export function SupportPage() {
-  return (
-    <Suspense>
-      <SupportPageInner />
-    </Suspense>
+      <section className="mt-14" aria-labelledby="faq">
+        <h2 id="faq" className="font-display text-2xl font-semibold">
+          Questions
+        </h2>
+        <div className="mt-4 divide-y divide-rule border-y border-rule">
+          {FAQ.map(([q, a]) => (
+            <details key={q} className="group py-1">
+              <summary className="flex min-h-12 cursor-pointer list-none items-center justify-between gap-4 font-semibold [&::-webkit-details-marker]:hidden">
+                {q}
+                <span
+                  aria-hidden
+                  className="text-xl leading-none text-ink-2 transition-transform duration-150 group-open:rotate-45"
+                >
+                  +
+                </span>
+              </summary>
+              <p className="pb-4 text-ink-2">{a}</p>
+            </details>
+          ))}
+        </div>
+      </section>
+    </Container>
   );
 }

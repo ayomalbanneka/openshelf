@@ -66,6 +66,20 @@ router.post(
       .isIn(['BOOK', 'COURSE', 'EXAM_PAPER', 'DOCUMENT', 'AUDIO'])
       .withMessage('Invalid resource type'),
     body('categoryId').trim().notEmpty().withMessage('Category is required'),
+    // Exam papers: subject and year are what readers filter by.
+    body('examSubject')
+      .if(body('type').equals('EXAM_PAPER'))
+      .trim()
+      .notEmpty()
+      .withMessage('Subject is required for exam papers'),
+    body('examYear')
+      .if(body('type').equals('EXAM_PAPER'))
+      .isInt({ min: 1900, max: 2100 })
+      .withMessage('Enter the exam year'),
+    body('examType')
+      .optional({ values: 'falsy' })
+      .isIn(['PAST_PAPER', 'MODEL_PAPER', 'ASSIGNMENT', 'QUIZ'])
+      .withMessage('Invalid exam type'),
   ],
   validate,
   controller.create

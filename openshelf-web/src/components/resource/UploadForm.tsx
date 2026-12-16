@@ -1,15 +1,19 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { useForm, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
-import { useRouter } from 'next/navigation';
+import { Check, FileUp, Plus, Trash2, X } from 'lucide-react';
 import { http } from '@/lib/api';
-import Image from 'next/image';
-import { toast } from '@/lib/toast';
-import { BookOpen, GraduationCap, ClipboardList, FileText, Headphones } from 'lucide-react';
 import { getErrorMessage } from '@/lib/errors';
+import { typeMeta } from '@/lib/resource-meta';
+import { cn } from '@/lib/utils';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Field, Fieldset, Input, Select, Textarea } from '@/components/ui/Field';
+
+/* ── Data ───────────────────────────────────────────────────────────── */
 
 interface Category {
   id: string;
@@ -17,39 +21,52 @@ interface Category {
   slug: string;
   children: { id: string; name: string; slug: string }[];
 }
-
 interface Tag {
   id: string;
   name: string;
   slug: string;
 }
-
 interface Lesson {
-  id: string;
+  key: string;
   title: string;
   duration: string;
   file: File | null;
 }
 
-interface Props {
-  categories: Category[];
-  tags: Tag[];
-}
+type ResourceType = 'BOOK' | 'COURSE' | 'EXAM_PAPER' | 'DOCUMENT' | 'AUDIO';
 
-const schema = z.object({
-  title: z.string().min(2, 'Title must be at least 2 characters'),
-  type: z.enum(['BOOK', 'COURSE', 'EXAM_PAPER', 'DOCUMENT', 'AUDIO']),
-  categoryId: z.string().min(1, 'Category is required'),
-  language: z.string().min(1, 'Language is required'),
-  description: z.string().optional(),
-  author: z.string().optional(),
-  publisher: z.string().optional(),
-  isbn: z.string().optional(),
-  publicationYear: z.string().optional(),
-  pageCount: z.string().optional(),
-});
-
-type FormData = z.infer<typeof schema>;
+const TYPES: { value: ResourceType; hint: string; accept: string; formats: string }[] = [
+  {
+    value: 'BOOK',
+    hint: 'Textbooks, novels, references',
+    accept: '.pdf,.epub,.doc,.docx',
+    formats: 'PDF, EPUB or Word',
+  },
+  {
+    value: 'EXAM_PAPER',
+    hint: 'Past papers, model papers',
+    accept: '.pdf,.doc,.docx',
+    formats: 'PDF or Word',
+  },
+  {
+    value: 'DOCUMENT',
+    hint: 'Notes, articles, guides',
+    accept: '.pdf,.doc,.docx,.epub',
+    formats: 'PDF, Word or EPUB',
+  },
+  {
+    value: 'COURSE',
+    hint: 'A series of video or audio lessons',
+    accept: 'video/*,audio/*',
+    formats: 'video or audio',
+  },
+  {
+    value: 'AUDIO',
+    hint: 'Lectures, talks, audiobooks',
+    accept: '.mp3,.wav,.ogg,.m4a',
+    formats: 'MP3, WAV, OGG or M4A',
+  },
+];
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
@@ -62,1093 +79,1050 @@ const LANGUAGES = [
   { value: 'ar', label: 'Arabic' },
 ];
 
-const TYPES = [
-  { value: 'BOOK', icon: BookOpen, label: 'Book', desc: 'Textbooks, novels, references' },
-  { value: 'COURSE', icon: GraduationCap, label: 'Course', desc: 'Online courses, tutorials' },
-  {
-    value: 'EXAM_PAPER',
-    icon: ClipboardList,
-    label: 'Exam Paper',
-    desc: 'Past papers, model papers',
-  },
-  { value: 'DOCUMENT', icon: FileText, label: 'Document', desc: 'Articles, guides, notes' },
-  { value: 'AUDIO', icon: Headphones, label: 'Audio', desc: 'Lectures, podcasts' },
+const EXAM_TYPES = [
+  { value: 'PAST_PAPER', label: 'Past paper' },
+  { value: 'MODEL_PAPER', label: 'Model paper' },
+  { value: 'ASSIGNMENT', label: 'Assignment' },
+  { value: 'QUIZ', label: 'Quiz' },
 ];
 
-const inputStyle = {
-  border: '1px solid hsl(var(--border))',
-  backgroundColor: 'hsl(var(--background))',
-  color: 'hsl(var(--foreground))',
-};
+const MAX_FILE = 500 * 1024 * 1024;
+const MAX_COVER = 10 * 1024 * 1024;
+const THIS_YEAR = new Date().getFullYear();
+const DRAFT_KEY = 'openshelf:upload-draft';
 
-function Field({
-  label,
-  required,
-  error,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  error?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium">
-        {label}
-        {required && <span className="text-red-500 ml-0.5">*</span>}
-      </label>
-      {children}
-      {error && <p className="text-xs text-red-500">{error}</p>}
-    </div>
-  );
-}
-
-function SectionHeader({
-  step,
-  title,
-  subtitle,
-}: {
-  step: number;
-  title: string;
-  subtitle?: string;
-}) {
-  return (
-    <div
-      className="flex items-center gap-3 pb-4"
-      style={{ borderBottom: '1px solid hsl(var(--border))' }}
-    >
-      <div
-        className="h-7 w-7 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-        style={{ backgroundColor: '#2563eb' }}
-      >
-        {step}
-      </div>
-      <h2 className="text-base font-bold">{title}</h2>
-      {subtitle && (
-        <span className="text-xs ml-auto" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          {subtitle}
-        </span>
-      )}
-    </div>
-  );
-}
-
-// ── Tag Picker ───────────────────────────────────────────────
-function TagPicker({
-  availableTags,
-  setAvailableTags,
-  selectedIds,
-  onChange,
-}: {
-  availableTags: Tag[];
-  setAvailableTags: (value: Tag[] | ((prev: Tag[]) => Tag[])) => void;
-  selectedIds: string[];
-  onChange: (ids: string[]) => void;
-}) {
-  const [query, setQuery] = useState('');
-  const [creating, setCreating] = useState(false);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  const filtered = availableTags.filter(
-    (t) => t.name.toLowerCase().includes(query.toLowerCase()) && !selectedIds.includes(t.id)
+const year = z
+  .string()
+  .optional()
+  .refine(
+    (v) => !v || (/^\d{4}$/.test(v) && +v >= 1900 && +v <= THIS_YEAR + 1),
+    'Enter a four-digit year.'
   );
 
-  const selected = availableTags.filter((t) => selectedIds.includes(t.id));
-
-  const toggle = (id: string) => {
-    if (selectedIds.includes(id)) {
-      onChange(selectedIds.filter((x) => x !== id));
-    } else {
-      onChange([...selectedIds, id]);
-    }
-    setQuery('');
-  };
-
-  const handleCreateTag = async () => {
-    const name = query.trim();
-    if (!name) return;
-    setCreating(true);
-    try {
-      const { data } = await http.post('/tags', { name });
-      // Add the newly created tag to selection
-      setAvailableTags((prev) => [...prev, data]);
-      onChange([...selectedIds, data.id]);
-      setQuery('');
-    } catch {
-      // Tag might already exist — try to find it
-      const existing = availableTags.find((t) => t.name.toLowerCase() === name.toLowerCase());
-      if (existing) toggle(existing.id);
-    } finally {
-      setCreating(false);
-    }
-  };
-
-  const showCreate =
-    query.trim().length > 0 &&
-    !availableTags.some((t) => t.name.toLowerCase() === query.trim().toLowerCase());
-
-  return (
-    <div className="flex flex-col gap-3">
-      <label className="text-sm font-medium">Tags</label>
-      <p className="text-xs -mt-1.5" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        Select existing tags or type to create a new one
-      </p>
-
-      {/* Selected tags */}
-      {selected.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {selected.map((tag) => (
-            <span
-              key={tag.id}
-              className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full font-medium"
-              style={{ backgroundColor: '#dbeafe', color: '#1d4ed8' }}
-            >
-              #{tag.name}
-              <button
-                type="button"
-                onClick={() => onChange(selectedIds.filter((x) => x !== tag.id))}
-                className="ml-0.5 hover:opacity-70 transition-opacity"
-              >
-                <svg
-                  width="10"
-                  height="10"
-                  fill="none"
-                  viewBox="0 0 24 24"
-                  stroke="currentColor"
-                  strokeWidth={3}
-                >
-                  <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
-                </svg>
-              </button>
-            </span>
-          ))}
-        </div>
-      )}
-
-      {/* Search / create input */}
-      <div className="relative">
-        <input
-          ref={inputRef}
-          type="text"
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              if (filtered.length > 0) toggle(filtered[0].id);
-              else if (showCreate) handleCreateTag();
-            }
-          }}
-          placeholder="Search or create tags…"
-          className="h-10 w-full rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-          style={inputStyle}
-        />
-      </div>
-
-      {/* Dropdown suggestions */}
-      {query.trim().length > 0 && (
-        <div
-          className="rounded-xl overflow-hidden"
-          style={{ border: '1px solid hsl(var(--border))' }}
-        >
-          {filtered.map((tag) => (
-            <button
-              key={tag.id}
-              type="button"
-              onClick={() => toggle(tag.id)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors hover:bg-blue-50"
-              style={{ color: 'hsl(var(--foreground))' }}
-            >
-              <svg
-                width="12"
-                height="12"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2}
-              >
-                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                <line x1="7" y1="7" x2="7.01" y2="7" />
-              </svg>
-              #{tag.name}
-            </button>
-          ))}
-
-          {showCreate && (
-            <button
-              type="button"
-              onClick={handleCreateTag}
-              disabled={creating}
-              className="w-full flex items-center gap-2 px-3 py-2 text-sm text-left transition-colors hover:bg-blue-50 disabled:opacity-50"
-              style={{
-                color: '#2563eb',
-                borderTop: filtered.length > 0 ? '1px solid hsl(var(--border))' : 'none',
-              }}
-            >
-              <svg
-                width="12"
-                height="12"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="currentColor"
-                strokeWidth={2.5}
-              >
-                <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-              </svg>
-              {creating ? 'Creating…' : `Create tag "#${query.trim()}"`}
-            </button>
-          )}
-
-          {filtered.length === 0 && !showCreate && (
-            <p className="px-3 py-2 text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              No tags found
-            </p>
-          )}
-        </div>
-      )}
-
-      {/* All available tags (when input is empty) */}
-      {query.trim().length === 0 && availableTags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
-          {availableTags
-            .filter((t) => !selectedIds.includes(t.id))
-            .map((tag) => (
-              <button
-                key={tag.id}
-                type="button"
-                onClick={() => toggle(tag.id)}
-                className="text-xs px-2.5 py-1 rounded-full transition-all hover:opacity-80"
-                style={{
-                  border: '1px solid hsl(var(--border))',
-                  color: 'hsl(var(--muted-foreground))',
-                  backgroundColor: 'hsl(var(--background))',
-                }}
-              >
-                #{tag.name}
-              </button>
-            ))}
-        </div>
-      )}
-    </div>
-  );
-}
-
-// ── Thumbnail uploader ───────────────────────────────────────
-function ThumbnailUpload({
-  thumbnail,
-  setThumbnail,
-}: {
-  thumbnail: File | null;
-  setThumbnail: (f: File | null) => void;
-}) {
-  const preview = useMemo(() => {
-    if (!thumbnail) return null;
-    return URL.createObjectURL(thumbnail);
-  }, [thumbnail]);
-
-  useEffect(() => {
-    return () => {
-      if (preview) URL.revokeObjectURL(preview);
-    };
-  }, [preview]);
-
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label className="text-sm font-medium">Cover image</label>
-      <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        Optional. JPG, PNG or WebP — shown as the resource thumbnail.
-      </p>
-
-      {preview ? (
-        <div className="flex items-center gap-4">
-          <Image
-            src={preview}
-            alt="Thumbnail preview"
-            width={80}
-            height={96}
-            unoptimized
-            className="h-24 w-20 object-cover rounded-xl"
-            style={{ border: '1px solid hsl(var(--border))' }}
-          />
-          <div className="flex flex-col gap-2">
-            <p className="text-xs font-medium truncate max-w-50">{thumbnail!.name}</p>
-            <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              {(thumbnail!.size / (1024 * 1024)).toFixed(2)} MB
-            </p>
-            <button
-              type="button"
-              onClick={() => setThumbnail(null)}
-              className="text-xs text-red-500 hover:underline text-left"
-            >
-              Remove image
-            </button>
-          </div>
-        </div>
-      ) : (
-        <label
-          className="flex items-center gap-3 cursor-pointer rounded-xl px-4 py-3 transition-colors w-fit"
-          style={{ border: '1px dashed hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}
-        >
-          <div
-            className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0"
-            style={{ backgroundColor: 'hsl(var(--muted))' }}
-          >
-            <svg
-              width="16"
-              height="16"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={1.5}
-            >
-              <rect x="3" y="3" width="18" height="18" rx="2" ry="2" />
-              <circle cx="8.5" cy="8.5" r="1.5" />
-              <polyline points="21 15 16 10 5 21" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-medium">Upload cover image</p>
-            <p className="text-xs mt-0.5">JPG, PNG, WebP up to 10 MB</p>
-          </div>
-          <input
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f && f.size <= 10 * 1024 * 1024) setThumbnail(f);
-            }}
-          />
-        </label>
-      )}
-    </div>
-  );
-}
-
-// ── Course Lesson Manager ────────────────────────────────────────
-function CourseLessons({
-  lessons,
-  setLessons,
-}: {
-  lessons: Lesson[];
-  setLessons: (l: Lesson[]) => void;
-}) {
-  const addLesson = () => {
-    setLessons([
-      ...lessons,
-      { id: Math.random().toString(36).slice(2), title: '', duration: '', file: null },
-    ]);
-  };
-  const updateLesson = <K extends keyof Lesson>(id: string, key: K, value: Lesson[K]) => {
-    setLessons(lessons.map((l) => (l.id === id ? { ...l, [key]: value } : l)));
-  };
-  const removeLesson = (id: string) => setLessons(lessons.filter((l) => l.id !== id));
-
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <div>
-          <p className="text-sm font-medium">Course lessons</p>
-          <p className="text-xs mt-0.5" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            Add each lesson with its video or audio file and duration
-          </p>
-        </div>
-        <span
-          className="text-xs px-2.5 py-1 rounded-full font-medium"
-          style={{ backgroundColor: 'hsl(var(--muted))', color: 'hsl(var(--muted-foreground))' }}
-        >
-          {lessons.length} lesson{lessons.length !== 1 ? 's' : ''}
-        </span>
-      </div>
-
-      {lessons.length > 0 && (
-        <div className="flex flex-col gap-2">
-          {lessons.map((lesson, idx) => (
-            <div
-              key={lesson.id}
-              className="rounded-xl overflow-hidden"
-              style={{ border: '1px solid hsl(var(--border))' }}
-            >
-              <div
-                className="flex items-center gap-3 px-4 py-3"
-                style={{ backgroundColor: 'hsl(var(--muted))' }}
-              >
-                <div
-                  className="h-7 w-7 rounded-lg flex items-center justify-center text-xs font-bold text-white shrink-0"
-                  style={{ backgroundColor: '#2563eb' }}
-                >
-                  {idx + 1}
-                </div>
-                <input
-                  type="text"
-                  value={lesson.title}
-                  onChange={(e) => updateLesson(lesson.id, 'title', e.target.value)}
-                  placeholder={`Lesson ${idx + 1} title…`}
-                  className="flex-1 bg-transparent text-sm outline-none font-medium"
-                  style={{ color: 'hsl(var(--foreground))' }}
-                />
-                <input
-                  type="text"
-                  value={lesson.duration}
-                  onChange={(e) => updateLesson(lesson.id, 'duration', e.target.value)}
-                  placeholder="MM:SS"
-                  className="w-16 bg-transparent text-xs outline-none text-right"
-                  style={{ color: 'hsl(var(--muted-foreground))' }}
-                />
-                <button
-                  type="button"
-                  onClick={() => removeLesson(lesson.id)}
-                  className="shrink-0 h-6 w-6 rounded-md flex items-center justify-center transition-colors hover:bg-red-100 hover:text-red-500"
-                  style={{ color: 'hsl(var(--muted-foreground))' }}
-                >
-                  <svg
-                    width="12"
-                    height="12"
-                    fill="none"
-                    viewBox="0 0 24 24"
-                    stroke="currentColor"
-                    strokeWidth={2.5}
-                  >
-                    <path d="M18 6L6 18M6 6l12 12" strokeLinecap="round" />
-                  </svg>
-                </button>
-              </div>
-              <div className="px-4 py-3">
-                {lesson.file ? (
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="h-8 w-8 rounded-lg flex items-center justify-center shrink-0"
-                      style={{ backgroundColor: '#dcfce7' }}
-                    >
-                      <svg
-                        width="14"
-                        height="14"
-                        fill="none"
-                        viewBox="0 0 24 24"
-                        stroke="#16a34a"
-                        strokeWidth={2}
-                      >
-                        <path
-                          d="M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                        />
-                      </svg>
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-xs font-medium truncate">{lesson.file.name}</p>
-                      <p className="text-[11px]" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                        {(lesson.file.size / (1024 * 1024)).toFixed(1)} MB
-                      </p>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => updateLesson(lesson.id, 'file', null)}
-                      className="text-xs text-red-500 hover:underline shrink-0"
-                    >
-                      Remove
-                    </button>
-                  </div>
-                ) : (
-                  <label
-                    className="flex items-center gap-3 cursor-pointer rounded-lg px-3 py-2.5"
-                    style={{
-                      border: '1px dashed hsl(var(--border))',
-                      color: 'hsl(var(--muted-foreground))',
-                    }}
-                  >
-                    <svg
-                      width="16"
-                      height="16"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="currentColor"
-                      strokeWidth={1.5}
-                    >
-                      <path
-                        d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                      />
-                    </svg>
-                    <span className="text-xs">Click to attach video or audio file</span>
-                    <input
-                      type="file"
-                      accept="video/*,audio/*,.mp4,.mov,.avi,.mkv,.mp3,.wav"
-                      className="hidden"
-                      onChange={(e) => {
-                        const f = e.target.files?.[0];
-                        if (f) updateLesson(lesson.id, 'file', f);
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
-
-      {lessons.length === 0 && (
-        <div
-          className="text-center py-8 rounded-xl text-sm"
-          style={{ border: '2px dashed hsl(var(--border))', color: 'hsl(var(--muted-foreground))' }}
-        >
-          No lessons yet. Add your first lesson below.
-        </div>
-      )}
-
-      <button
-        type="button"
-        onClick={addLesson}
-        className="flex items-center justify-center gap-2 py-2.5 rounded-xl text-sm font-medium transition-colors hover:opacity-80"
-        style={{ border: '1px dashed hsl(var(--border))', color: '#2563eb' }}
-      >
-        <svg
-          width="14"
-          height="14"
-          fill="none"
-          viewBox="0 0 24 24"
-          stroke="currentColor"
-          strokeWidth={2.5}
-        >
-          <path d="M12 5v14M5 12h14" strokeLinecap="round" />
-        </svg>
-        Add lesson
-      </button>
-    </div>
-  );
-}
-
-// ── Main Upload Form ─────────────────────────────────────────────
-export function UploadForm({ categories, tags: initialTags }: Props) {
-  const router = useRouter();
-  const [file, setFile] = useState<File | null>(null);
-  const [thumbnail, setThumbnail] = useState<File | null>(null);
-  const [fileError, setFileError] = useState('');
-  const [uploading, setUploading] = useState(false);
-  const [progress, setProgress] = useState(0);
-  const [success, setSuccess] = useState(false);
-  const [lessons, setLessons] = useState<Lesson[]>([]);
-  const [selectedTagIds, setSelectedTagIds] = useState<string[]>([]);
-  const [availableTags, setAvailableTags] = useState<Tag[]>(initialTags);
-
-  const {
-    register,
-    handleSubmit,
-    watch,
-    setValue,
-    setError,
-    formState: { errors },
-  } = useForm<FormData>({
-    resolver: zodResolver(schema),
-    defaultValues: { type: 'BOOK', language: 'en' },
+const schema = z
+  .object({
+    type: z.enum(['BOOK', 'COURSE', 'EXAM_PAPER', 'DOCUMENT', 'AUDIO']),
+    title: z.string().trim().min(2, 'Add a title of at least 2 characters.'),
+    categoryId: z.string().min(1, 'Choose a category.'),
+    language: z.string().min(1),
+    description: z.string().optional(),
+    author: z.string().optional(),
+    publisher: z.string().optional(),
+    isbn: z
+      .string()
+      .optional()
+      .refine(
+        (v) => !v || /^[\d-]{10,17}[\dXx]?$/.test(v.replace(/\s/g, '')),
+        'That doesn’t look like an ISBN.'
+      ),
+    publicationYear: year,
+    pageCount: z
+      .string()
+      .optional()
+      .refine((v) => !v || (/^\d+$/.test(v) && +v > 0), 'Enter a whole number.'),
+    examSubject: z.string().optional(),
+    examYear: year,
+    examGrade: z.string().optional(),
+    examInstitution: z.string().optional(),
+    examType: z.string().optional(),
+  })
+  .superRefine((d, ctx) => {
+    if (d.type !== 'EXAM_PAPER') return;
+    if (!d.examSubject?.trim())
+      ctx.addIssue({ code: 'custom', path: ['examSubject'], message: 'Add the subject.' });
+    if (!d.examYear)
+      ctx.addIssue({ code: 'custom', path: ['examYear'], message: 'Add the exam year.' });
   });
 
-  const selectedType = watch('type');
-  const isCourse = selectedType === 'COURSE';
+type Values = z.infer<typeof schema>;
 
-  const handleFile = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const f = e.target.files?.[0];
-    if (!f) return;
-    if (f.size > 500 * 1024 * 1024) {
-      setFileError('File must be under 500 MB');
-      return;
-    }
-    setFileError('');
-    setFile(f);
-  };
+const DEFAULTS: Values = {
+  type: 'BOOK',
+  title: '',
+  categoryId: '',
+  language: 'en',
+  examType: 'PAST_PAPER',
+};
 
-  const clearFile = () => {
-    setFile(null);
-    setFileError('');
-    const input = document.getElementById('file-input') as HTMLInputElement;
-    if (input) input.value = '';
-  };
+// Which optional fields each type asks for. Exam fields are handled separately.
+const EXTRA: Record<ResourceType, (keyof Values)[]> = {
+  BOOK: ['author', 'publisher', 'isbn', 'publicationYear', 'pageCount'],
+  DOCUMENT: ['author', 'publisher', 'publicationYear', 'pageCount'],
+  EXAM_PAPER: ['pageCount'],
+  COURSE: ['author', 'publicationYear'],
+  AUDIO: ['author', 'publicationYear'],
+};
 
-  const onSubmit = async (data: FormData) => {
-    if (isCourse && lessons.length === 0) {
-      setFileError('Add at least one lesson');
-      return;
-    }
-    if (!isCourse && !file) {
-      setFileError('Please select a file');
-      return;
-    }
+const AUTHOR_LABEL: Record<ResourceType, string> = {
+  BOOK: 'Author',
+  DOCUMENT: 'Author',
+  EXAM_PAPER: 'Author',
+  COURSE: 'Teacher or instructor',
+  AUDIO: 'Speaker or narrator',
+};
 
-    setUploading(true);
-    setProgress(0);
+const DETAIL_FIELDS: FieldPath<Values>[] = [
+  'title',
+  'categoryId',
+  'language',
+  'isbn',
+  'publicationYear',
+  'pageCount',
+  'examSubject',
+  'examYear',
+];
 
-    try {
-      const formData = new FormData();
-      Object.entries(data).forEach(([key, value]) => {
-        if (value) formData.append(key, String(value));
-      });
+const STEPS = ['File', 'Details', 'Review'] as const;
+type Step = 0 | 1 | 2;
 
-      // Append selected tag IDs as JSON string
-      if (selectedTagIds.length > 0) {
-        formData.append('tagIds', JSON.stringify(selectedTagIds));
-      }
+const mb = (n: number) =>
+  n < 1024 * 1024
+    ? `${Math.max(1, Math.round(n / 1024))} KB`
+    : `${(n / (1024 * 1024)).toFixed(n < 10 * 1024 * 1024 ? 1 : 0)} MB`;
 
-      if (thumbnail) formData.append('thumbnail', thumbnail);
+const titleFromFile = (name: string) =>
+  name
+    .replace(/\.[^.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
-      if (isCourse) {
-        formData.append(
-          'lessons',
-          JSON.stringify(lessons.map((l) => ({ title: l.title, duration: l.duration })))
-        );
-        lessons.forEach((l, i) => {
-          if (l.file) formData.append(`lessonFile_${i}`, l.file);
-        });
-      } else {
-        formData.append('file', file!);
-      }
+/* ── Draft ──────────────────────────────────────────────────────────── */
 
-      await http.post('/resources', formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-        onUploadProgress: (e) => {
-          if (e.total) setProgress(Math.round((e.loaded / e.total) * 100));
-        },
-      });
+interface Draft {
+  values: Partial<Values>;
+  tagIds: string[];
+  savedAt: number;
+}
 
-      toast.success('Upload successful! Pending review.');
-      setSuccess(true);
-      setTimeout(() => router.push('/browse'), 2500);
-    } catch (err: unknown) {
-      toast.error('Upload failed');
-      setError('root', { message: getErrorMessage(err, 'Upload failed') });
-    } finally {
-      setUploading(false);
-    }
-  };
+function readDraft(): Draft | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return null;
+    const d = JSON.parse(raw) as Draft;
+    // Older than two weeks is more likely to confuse than help.
+    return Date.now() - d.savedAt < 14 * 864e5 ? d : null;
+  } catch {
+    return null;
+  }
+}
 
-  if (success) {
-    return (
-      <div className="flex flex-col items-center gap-4 py-16 text-center">
-        <div
-          className="h-16 w-16 rounded-full flex items-center justify-center"
-          style={{ backgroundColor: '#dcfce7' }}
-        >
-          <svg
-            width="28"
-            height="28"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="#16a34a"
-            strokeWidth={2.5}
+/* ── Pieces ─────────────────────────────────────────────────────────── */
+
+function Stepper({ step }: { step: Step }) {
+  return (
+    <ol className="mb-8 grid grid-cols-3 gap-2" aria-label="Upload steps">
+      {STEPS.map((label, i) => {
+        const done = i < step;
+        const current = i === step;
+        return (
+          <li
+            key={label}
+            aria-current={current ? 'step' : undefined}
+            className={cn(
+              'border-t-[3px] pt-2 text-sm',
+              current
+                ? 'border-ink font-semibold text-ink'
+                : done
+                  ? 'border-ink/40 text-ink'
+                  : 'border-rule text-ink-2'
+            )}
           >
-            <path
-              d="M9 12l2 2 4-4M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+            <span className="font-mono text-xs tabular">{i + 1}</span> {label}
+            {done && <span className="sr-only"> (done)</span>}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function FileDrop({
+  id,
+  accept,
+  formats,
+  file,
+  onFile,
+  error,
+  label,
+}: {
+  id: string;
+  accept: string;
+  formats: string;
+  file: File | null;
+  onFile: (f: File | null) => void;
+  error?: string;
+  label: string;
+}) {
+  const [over, setOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errId = `${id}-error`;
+
+  if (file) {
+    return (
+      <div className="flex items-center gap-3 rounded-control border border-rule bg-surface p-3">
+        <Check className="size-5 shrink-0 text-success" aria-hidden />
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-sm font-semibold">{file.name}</p>
+          <p className="text-xs text-ink-2 tabular">{mb(file.size)}</p>
         </div>
-        <div>
-          <h2 className="text-xl font-bold text-green-600 mb-1">Upload successful!</h2>
-          <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            Your resource has been submitted and is pending review.
-          </p>
-          <p className="text-xs mt-2" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            Redirecting to browse page…
-          </p>
-        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            onFile(null);
+            // Return focus somewhere sensible once the button disappears.
+            requestAnimationFrame(() => document.getElementById(id)?.focus());
+          }}
+        >
+          Change
+        </Button>
       </div>
     );
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-8">
-      {/* ── Step 1: Type ───────────────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <SectionHeader step={1} title="What are you sharing?" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {TYPES.map((t) => {
-            const active = selectedType === t.value;
-            return (
-              <button
-                key={t.value}
-                type="button"
-                onClick={() => setValue('type', t.value as FormData['type'])}
-                className="flex items-start gap-3 p-4 rounded-xl text-left transition-all"
-                style={{
-                  border: `2px solid ${active ? '#2563eb' : 'hsl(var(--border))'}`,
-                  backgroundColor: active ? '#eff6ff' : 'hsl(var(--background))',
-                }}
-              >
-                <t.icon
-                  className="w-6 h-6 mt-0.5"
-                  style={{ color: active ? '#2563eb' : 'hsl(var(--muted-foreground))' }}
-                />
-                <div>
-                  <p
-                    className="font-semibold text-sm leading-tight"
-                    style={{ color: active ? '#1d4ed8' : 'hsl(var(--foreground))' }}
-                  >
-                    {t.label}
-                  </p>
-                  <p className="text-xs mt-0.5" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                    {t.desc}
-                  </p>
-                </div>
-                {active && (
-                  <div
-                    className="ml-auto h-5 w-5 rounded-full flex items-center justify-center shrink-0 mt-0.5"
-                    style={{ backgroundColor: '#2563eb' }}
-                  >
-                    <svg
-                      width="10"
-                      height="10"
-                      fill="none"
-                      viewBox="0 0 24 24"
-                      stroke="white"
-                      strokeWidth={3}
-                    >
-                      <path d="M5 13l4 4L19 7" strokeLinecap="round" strokeLinejoin="round" />
-                    </svg>
-                  </div>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {/* ── Step 2: File / Lessons ─────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <SectionHeader
-          step={2}
-          title={isCourse ? 'Add course content' : 'Upload your file'}
-          subtitle={isCourse ? 'Upload each lesson file separately' : undefined}
+    <div>
+      <label
+        htmlFor={id}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setOver(true);
+        }}
+        onDragLeave={() => setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          setOver(false);
+          const f = e.dataTransfer.files?.[0];
+          if (f) onFile(f);
+        }}
+        className={cn(
+          'flex cursor-pointer flex-col items-center gap-2 rounded-control border border-dashed px-4 py-10 text-center transition-colors duration-100',
+          'has-[:focus-visible]:border-ink has-[:focus-visible]:shadow-[0_0_0_3px_var(--highlight)]',
+          over
+            ? 'border-ink bg-highlight/15'
+            : error
+              ? 'border-error'
+              : 'border-field bg-surface hover:border-ink'
+        )}
+      >
+        <FileUp className="size-6 text-ink-2" aria-hidden />
+        <span className="text-base font-semibold">{label}</span>
+        <span className="text-sm text-ink-2">
+          <span className="pointer-fine:inline hidden">Drop it here or click to choose. </span>
+          {formats}, up to 500 MB.
+        </span>
+        <input
+          ref={inputRef}
+          id={id}
+          type="file"
+          accept={accept}
+          className="sr-only"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errId : undefined}
+          onChange={(e) => onFile(e.target.files?.[0] ?? null)}
         />
-        {isCourse ? (
-          <CourseLessons lessons={lessons} setLessons={setLessons} />
-        ) : !file ? (
+      </label>
+      {error && (
+        <p id={errId} className="mt-1.5 text-sm text-error">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CoverPicker({
+  cover,
+  onChange,
+}: {
+  cover: File | null;
+  onChange: (f: File | null) => void;
+}) {
+  const [error, setError] = useState('');
+  const preview = useMemo(() => (cover ? URL.createObjectURL(cover) : null), [cover]);
+  useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
+
+  return (
+    <div>
+      <p className="mb-1.5 text-sm font-semibold">
+        Cover image <span className="ml-1 text-sm font-normal text-ink-2">Optional</span>
+      </p>
+      <div className="flex items-center gap-4">
+        <div className="flex h-24 w-[4.5rem] shrink-0 items-center justify-center overflow-hidden rounded-cover border border-rule bg-sunken">
+          {preview ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={preview} alt="" className="size-full object-cover" />
+          ) : (
+            <span className="px-1 text-center text-xs text-ink-2">No cover</span>
+          )}
+        </div>
+        <div className="flex flex-col items-start gap-1">
           <label
-            className="flex flex-col items-center justify-center gap-3 rounded-2xl p-12 text-center cursor-pointer"
-            style={{
-              border: '2px dashed hsl(var(--border))',
-              backgroundColor: 'hsl(var(--muted))',
-            }}
+            htmlFor="cover"
+            className="cursor-pointer text-sm font-semibold underline underline-offset-2 has-[:focus-visible]:shadow-[0_0_0_3px_var(--highlight)]"
           >
+            {cover ? 'Choose another image' : 'Choose an image'}
             <input
-              id="file-input"
+              id="cover"
               type="file"
-              onChange={handleFile}
-              className="hidden"
-              accept=".pdf,.doc,.docx,.epub,.mp3,.wav,.ogg,.m4a"
+              accept="image/jpeg,image/png,image/webp"
+              className="sr-only"
+              aria-describedby="cover-hint"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (!f) return;
+                if (f.size > MAX_COVER) {
+                  setError('That image is over 10 MB.');
+                  return;
+                }
+                setError('');
+                onChange(f);
+              }}
             />
-            <div
-              className="h-12 w-12 rounded-xl flex items-center justify-center"
-              style={{ backgroundColor: '#eff6ff' }}
-            >
-              <svg
-                width="22"
-                height="22"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="#2563eb"
-                strokeWidth={1.5}
-              >
-                <path
-                  d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                />
-              </svg>
-            </div>
-            <div>
-              <p className="font-semibold text-sm">Click to upload a file</p>
-              <p className="text-xs mt-1" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                PDF, Word, EPUB, MP3, WAV — up to 500 MB
-              </p>
-            </div>
           </label>
-        ) : (
-          <div
-            className="flex items-center gap-4 p-4 rounded-xl"
-            style={{ border: '1px solid #86efac', backgroundColor: '#f0fdf4' }}
-          >
-            <div
-              className="h-10 w-10 rounded-lg flex items-center justify-center shrink-0"
-              style={{ backgroundColor: '#dcfce7' }}
-            >
-              <svg
-                width="18"
-                height="18"
-                fill="none"
-                viewBox="0 0 24 24"
-                stroke="#16a34a"
-                strokeWidth={2}
-              >
-                <path
-                  d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"
-                  strokeLinecap="round"
-                />
-                <polyline points="14 2 14 8 20 8" />
-              </svg>
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate" style={{ color: '#14532d' }}>
-                {file.name}
-              </p>
-              <p className="text-xs mt-0.5" style={{ color: '#16a34a' }}>
-                {(file.size / (1024 * 1024)).toFixed(2)} MB — ready to upload
-              </p>
-            </div>
+          {cover && (
             <button
               type="button"
-              onClick={clearFile}
-              className="text-xs text-red-500 hover:underline shrink-0"
+              onClick={() => onChange(null)}
+              className="text-sm text-ink-2 underline underline-offset-2"
             >
               Remove
             </button>
-          </div>
-        )}
-        {fileError && (
-          <p className="text-xs text-red-500 flex items-center gap-1.5">
-            <svg
-              width="12"
-              height="12"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M12 8v4M12 16h.01" strokeLinecap="round" />
-            </svg>
-            {fileError}
+          )}
+          <p id="cover-hint" className="text-xs text-ink-2">
+            JPG, PNG or WebP, up to 10 MB. Without one, we make a plain cover from the title.
           </p>
+          {error && <p className="text-sm text-error">{error}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Lessons({
+  lessons,
+  setLessons,
+  error,
+}: {
+  lessons: Lesson[];
+  setLessons: (l: Lesson[]) => void;
+  error?: string;
+}) {
+  const update = (key: string, patch: Partial<Lesson>) =>
+    setLessons(lessons.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+
+  const add = () => {
+    const key = Math.random().toString(36).slice(2);
+    setLessons([...lessons, { key, title: '', duration: '', file: null }]);
+    requestAnimationFrame(() => document.getElementById(`lesson-${key}-title`)?.focus());
+  };
+
+  return (
+    <Fieldset legend="Lessons" description="Add them in the order people should watch or listen.">
+      {lessons.length > 0 && (
+        <ol className="flex flex-col gap-3">
+          {lessons.map((l, i) => (
+            <li key={l.key} className="rounded-control border border-rule bg-surface p-3">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <span className="font-mono text-xs uppercase text-ink-2">Lesson {i + 1}</span>
+                <button
+                  type="button"
+                  onClick={() => setLessons(lessons.filter((x) => x.key !== l.key))}
+                  className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-control text-ink-2 hover:bg-sunken hover:text-error pointer-fine:min-h-8 pointer-fine:min-w-8"
+                  aria-label={`Remove lesson ${i + 1}`}
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_7rem]">
+                <Field label="Title" id={`lesson-${l.key}-title`}>
+                  <Input
+                    value={l.title}
+                    onChange={(e) => update(l.key, { title: e.target.value })}
+                  />
+                </Field>
+                <Field label="Length" id={`lesson-${l.key}-dur`} optional hint="mm:ss">
+                  <Input
+                    value={l.duration}
+                    inputMode="numeric"
+                    onChange={(e) => update(l.key, { duration: e.target.value })}
+                  />
+                </Field>
+              </div>
+              <div className="mt-3">
+                {l.file ? (
+                  <p className="flex items-center gap-2 text-sm">
+                    <Check className="size-4 text-success" aria-hidden />
+                    <span className="min-w-0 truncate">{l.file.name}</span>
+                    <span className="text-ink-2 tabular">{mb(l.file.size)}</span>
+                    <button
+                      type="button"
+                      className="ml-auto text-ink-2 underline underline-offset-2"
+                      onClick={() => update(l.key, { file: null })}
+                    >
+                      Remove file
+                    </button>
+                  </p>
+                ) : (
+                  <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-sm font-semibold underline underline-offset-2 has-[:focus-visible]:shadow-[0_0_0_3px_var(--highlight)]">
+                    <FileUp className="size-4" aria-hidden />
+                    Attach the video or audio
+                    <input
+                      type="file"
+                      accept="video/*,audio/*"
+                      className="sr-only"
+                      onChange={(e) => {
+                        const f = e.target.files?.[0];
+                        if (f) update(l.key, { file: f });
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            </li>
+          ))}
+        </ol>
+      )}
+      <div>
+        <Button variant="secondary" onClick={add} id="add-lesson">
+          <Plus className="size-4" aria-hidden />
+          Add a lesson
+        </Button>
+        {error && <p className="mt-1.5 text-sm text-error">{error}</p>}
+      </div>
+    </Fieldset>
+  );
+}
+
+function TagPicker({
+  available,
+  setAvailable,
+  selected,
+  onChange,
+}: {
+  available: Tag[];
+  setAvailable: (fn: (prev: Tag[]) => Tag[]) => void;
+  selected: string[];
+  onChange: (ids: string[]) => void;
+}) {
+  const [query, setQuery] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const q = query.trim().toLowerCase();
+  const chosen = available.filter((t) => selected.includes(t.id));
+  const matches = available
+    .filter((t) => !selected.includes(t.id) && (!q || t.name.toLowerCase().includes(q)))
+    .slice(0, 12);
+  const exact = available.find((t) => t.name.toLowerCase() === q);
+
+  const add = (id: string) => {
+    onChange([...selected, id]);
+    setQuery('');
+  };
+
+  const create = async () => {
+    const name = query.trim();
+    if (!name) return;
+    setBusy(true);
+    setError('');
+    try {
+      const { data } = await http.post('/tags', { name });
+      setAvailable((prev) => [...prev, data]);
+      add(data.id);
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't add that tag."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <Field
+        label="Tags"
+        id="tag-query"
+        optional
+        hint="Help people find it: a subject, a syllabus, an exam."
+      >
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          autoComplete="off"
+          enterKeyHint="done"
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter') return;
+            e.preventDefault();
+            if (exact && !selected.includes(exact.id)) add(exact.id);
+            else if (!exact && q) create();
+          }}
+        />
+      </Field>
+      {chosen.length > 0 && (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Chosen tags">
+          {chosen.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                onClick={() => onChange(selected.filter((x) => x !== t.id))}
+                className="inline-flex min-h-8 items-center gap-1 rounded-full bg-ink px-3 text-xs font-semibold text-paper"
+                aria-label={`Remove tag ${t.name}`}
+              >
+                {t.name}
+                <X className="size-3.5" aria-hidden />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {(matches.length > 0 || (q && !exact)) && (
+        <ul className="mt-2 flex flex-wrap gap-1.5" aria-label="Suggested tags">
+          {matches.map((t) => (
+            <li key={t.id}>
+              <button
+                type="button"
+                onClick={() => add(t.id)}
+                className="inline-flex min-h-8 items-center rounded-full border border-field px-3 text-xs text-ink hover:border-ink"
+              >
+                {t.name}
+              </button>
+            </li>
+          ))}
+          {q && !exact && (
+            <li>
+              <button
+                type="button"
+                onClick={create}
+                disabled={busy}
+                className="inline-flex min-h-8 items-center gap-1 rounded-full border border-dashed border-ink px-3 text-xs font-semibold disabled:opacity-50"
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {busy ? 'Adding…' : `New tag “${query.trim()}”`}
+              </button>
+            </li>
+          )}
+        </ul>
+      )}
+      {error && <p className="mt-1.5 text-sm text-error">{error}</p>}
+    </div>
+  );
+}
+
+/* ── Form ───────────────────────────────────────────────────────────── */
+
+export function UploadForm({ categories, tags }: { categories: Category[]; tags: Tag[] }) {
+  const [draft] = useState(readDraft);
+  const [showDraftNote, setShowDraftNote] = useState(Boolean(draft));
+  const [step, setStep] = useState<Step>(0);
+  const [file, setFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState('');
+  const [cover, setCover] = useState<File | null>(null);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [tagIds, setTagIds] = useState<string[]>(draft?.tagIds ?? []);
+  const [availableTags, setAvailableTags] = useState(tags);
+  const [progress, setProgress] = useState<number | null>(null);
+  const [submitError, setSubmitError] = useState('');
+  const [done, setDone] = useState(false);
+  const headingRef = useRef<HTMLHeadingElement>(null);
+
+  const form = useForm<Values>({
+    resolver: zodResolver(schema),
+    defaultValues: { ...DEFAULTS, ...draft?.values },
+    shouldFocusError: true,
+    mode: 'onTouched',
+  });
+  const { register, watch, setValue, getValues, trigger, formState, reset } = form;
+  const errors = formState.errors;
+  const type = watch('type') as ResourceType;
+  const meta = TYPES.find((t) => t.value === type)!;
+  const isCourse = type === 'COURSE';
+  const extras = EXTRA[type];
+
+  // Save typed details as you go. Files can't be stored, so they aren't.
+  useEffect(() => {
+    const sub = watch((values) => {
+      localStorage.setItem(DRAFT_KEY, JSON.stringify({ values, tagIds, savedAt: Date.now() }));
+    });
+    return () => sub.unsubscribe();
+  }, [watch, tagIds]);
+
+  useEffect(() => {
+    localStorage.setItem(
+      DRAFT_KEY,
+      JSON.stringify({ values: getValues(), tagIds, savedAt: Date.now() })
+    );
+  }, [tagIds, getValues]);
+
+  const go = (s: Step) => {
+    setStep(s);
+    // Move focus to the step heading so screen readers hear where they are.
+    requestAnimationFrame(() => {
+      headingRef.current?.focus();
+      headingRef.current?.scrollIntoView({ block: 'start' });
+    });
+  };
+
+  const discardDraft = () => {
+    localStorage.removeItem(DRAFT_KEY);
+    reset(DEFAULTS);
+    setTagIds([]);
+    setShowDraftNote(false);
+  };
+
+  const pickFile = (f: File | null) => {
+    if (f && f.size > MAX_FILE) {
+      setFileError(`That file is ${mb(f.size)}. The limit is 500 MB.`);
+      return;
+    }
+    setFileError('');
+    setFile(f);
+    if (f && !getValues('title')) setValue('title', titleFromFile(f.name));
+  };
+
+  const nextFromFile = () => {
+    if (isCourse) {
+      if (lessons.length === 0) {
+        setFileError('Add at least one lesson.');
+        document.getElementById('add-lesson')?.focus();
+        return;
+      }
+    } else if (!file) {
+      setFileError(`Choose the ${typeMeta(type).label.toLowerCase()} file to upload.`);
+      document.getElementById('main-file')?.focus();
+      return;
+    }
+    setFileError('');
+    go(1);
+  };
+
+  const nextFromDetails = async () => {
+    // trigger() with shouldFocusError focuses the first invalid field.
+    const ok = await trigger(DETAIL_FIELDS, { shouldFocus: true });
+    if (ok) go(2);
+  };
+
+  const submit = async () => {
+    const values = getValues();
+    setSubmitError('');
+    setProgress(0);
+    const body = new FormData();
+    const keep = new Set<keyof Values>([
+      'type',
+      'title',
+      'categoryId',
+      'language',
+      'description',
+      ...extras,
+    ]);
+    if (type === 'EXAM_PAPER')
+      ['examSubject', 'examYear', 'examGrade', 'examInstitution', 'examType'].forEach((k) =>
+        keep.add(k as keyof Values)
+      );
+    for (const [k, v] of Object.entries(values)) {
+      if (keep.has(k as keyof Values) && v) body.append(k, String(v).trim());
+    }
+    if (tagIds.length) body.append('tagIds', JSON.stringify(tagIds));
+    if (cover) body.append('thumbnail', cover);
+    if (isCourse) {
+      body.append(
+        'lessons',
+        JSON.stringify(lessons.map((l) => ({ title: l.title.trim(), duration: l.duration.trim() })))
+      );
+      lessons.forEach((l, i) => l.file && body.append(`lessonFile_${i}`, l.file));
+    } else if (file) {
+      body.append('file', file);
+    }
+
+    try {
+      await http.post('/resources', body, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+        onUploadProgress: (e) => e.total && setProgress(Math.round((e.loaded / e.total) * 100)),
+      });
+      localStorage.removeItem(DRAFT_KEY);
+      setDone(true);
+      requestAnimationFrame(() => headingRef.current?.focus());
+    } catch (err) {
+      setSubmitError(
+        getErrorMessage(err, 'The upload failed. Nothing was saved, so you can try again.')
+      );
+      setProgress(null);
+    }
+  };
+
+  const categoryId = watch('categoryId');
+  let category = '';
+  for (const c of categories) {
+    if (c.id === categoryId) category = c.name;
+    const child = c.children?.find((x) => x.id === categoryId);
+    if (child) category = `${c.name} › ${child.name}`;
+  }
+
+  if (done) {
+    return (
+      <div>
+        <h2
+          ref={headingRef}
+          tabIndex={-1}
+          className="font-display text-2xl font-semibold outline-none"
+        >
+          Uploaded. Thank you.
+        </h2>
+        <p className="mt-3 max-w-[60ch] text-base text-ink-2">
+          We&apos;re scanning the file for viruses now, usually under a minute. After that a
+          moderator reviews it, and you&apos;ll get a notification when it&apos;s public. You can
+          follow it on your dashboard.
+        </p>
+        <div className="mt-6 flex flex-wrap gap-2">
+          <ButtonLink href="/dashboard">Go to your dashboard</ButtonLink>
+          <Button
+            variant="secondary"
+            onClick={() => {
+              reset(DEFAULTS);
+              setFile(null);
+              setCover(null);
+              setLessons([]);
+              setTagIds([]);
+              setProgress(null);
+              setDone(false);
+              go(0);
+            }}
+          >
+            Upload another
+          </Button>
+        </div>
+      </div>
+    );
+  }
+
+  const title = watch('title');
+
+  return (
+    <form noValidate onSubmit={(e) => e.preventDefault()}>
+      <Stepper step={step} />
+
+      {showDraftNote && draft && (
+        <Alert
+          tone="info"
+          className="mb-6"
+          title="We kept your details from last time"
+          action={
+            <Button size="sm" variant="ghost" onClick={discardDraft}>
+              Start over
+            </Button>
+          }
+        >
+          Saved{' '}
+          {new Date(draft.savedAt).toLocaleString(undefined, {
+            dateStyle: 'medium',
+            timeStyle: 'short',
+          })}
+          . Files aren&apos;t kept, so you&apos;ll need to choose the file again.
+        </Alert>
+      )}
+
+      <h2
+        ref={headingRef}
+        tabIndex={-1}
+        className="mb-5 scroll-mt-24 font-display text-2xl font-semibold outline-none"
+      >
+        {step === 0 && 'What are you sharing?'}
+        {step === 1 && 'Describe it'}
+        {step === 2 && 'Check and upload'}
+      </h2>
+
+      {/* Step 1: type and file */}
+      <div hidden={step !== 0} className="flex flex-col gap-8">
+        <fieldset>
+          <legend className="sr-only">Type</legend>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {TYPES.map((t) => {
+              const m = typeMeta(t.value);
+              const Icon = m.icon;
+              return (
+                <label
+                  key={t.value}
+                  className={cn(
+                    'flex min-h-14 cursor-pointer items-start gap-3 rounded-control border bg-surface p-3 transition-colors duration-100',
+                    'has-[:checked]:border-ink has-[:checked]:shadow-[inset_0_0_0_1px_var(--ink)] has-[:focus-visible]:shadow-[0_0_0_3px_var(--highlight)]',
+                    'border-field hover:border-ink'
+                  )}
+                >
+                  <input type="radio" value={t.value} {...register('type')} className="sr-only" />
+                  <Icon className={cn('mt-0.5 size-5 shrink-0', m.text)} aria-hidden />
+                  <span>
+                    <span className="block text-sm font-semibold">{m.label}</span>
+                    <span className="block text-xs text-ink-2">{t.hint}</span>
+                  </span>
+                </label>
+              );
+            })}
+          </div>
+        </fieldset>
+
+        {isCourse ? (
+          <Lessons lessons={lessons} setLessons={setLessons} error={fileError} />
+        ) : (
+          <FileDrop
+            id="main-file"
+            accept={meta.accept}
+            formats={meta.formats}
+            file={file}
+            onFile={pickFile}
+            error={fileError}
+            label={`Choose the ${typeMeta(type).label.toLowerCase()} file`}
+          />
         )}
-      </section>
 
-      {/* ── Step 3: Cover image ────────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <SectionHeader step={3} title="Cover image" subtitle="Optional" />
-        <ThumbnailUpload thumbnail={thumbnail} setThumbnail={setThumbnail} />
-      </section>
+        <div className="flex justify-end border-t border-rule pt-5">
+          <Button onClick={nextFromFile}>Continue to details</Button>
+        </div>
+      </div>
 
-      {/* ── Step 4: Basic info ─────────────────────────── */}
-      <section className="flex flex-col gap-4">
-        <SectionHeader step={4} title="Basic information" />
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="sm:col-span-2">
-            <Field label="Title" required error={errors.title?.message}>
-              <input
-                {...register('title')}
-                placeholder="e.g. Introduction to Algorithms"
-                className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                style={inputStyle}
-              />
+      {/* Step 2: details */}
+      <div hidden={step !== 1} className="flex flex-col gap-8">
+        <div className="flex flex-col gap-4">
+          <Field label="Title" id="title" error={errors.title?.message}>
+            <Input {...register('title')} autoComplete="off" />
+          </Field>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Category" id="categoryId" error={errors.categoryId?.message}>
+              <Select {...register('categoryId')}>
+                <option value="">Choose one</option>
+                {categories.map((c) => (
+                  <optgroup key={c.id} label={c.name}>
+                    <option value={c.id}>{c.name} (general)</option>
+                    {c.children?.map((ch) => (
+                      <option key={ch.id} value={ch.id}>
+                        {ch.name}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Language" id="language">
+              <Select {...register('language')}>
+                {LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </Select>
             </Field>
           </div>
-          <Field label="Category" required error={errors.categoryId?.message}>
-            <select
-              {...register('categoryId')}
-              className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-              style={inputStyle}
-            >
-              <option value="">Select a category</option>
-              {categories.map((cat) => (
-                <optgroup key={cat.id} label={cat.name}>
-                  <option value={cat.id}>{cat.name}</option>
-                  {cat.children?.map((child) => (
-                    <option key={child.id} value={child.id}>
-                      &nbsp;&nbsp;{child.name}
+          <Field
+            label="Description"
+            id="description"
+            optional
+            hint="What's in it, and who it's for."
+          >
+            <Textarea {...register('description')} rows={4} />
+          </Field>
+        </div>
+
+        {type === 'EXAM_PAPER' && (
+          <Fieldset legend="About the exam">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Subject" id="examSubject" error={errors.examSubject?.message}>
+                <Input {...register('examSubject')} autoComplete="off" />
+              </Field>
+              <Field label="Year" id="examYear" error={errors.examYear?.message}>
+                <Input
+                  {...register('examYear')}
+                  inputMode="numeric"
+                  maxLength={4}
+                  autoComplete="off"
+                />
+              </Field>
+              <Field label="Kind of paper" id="examType">
+                <Select {...register('examType')}>
+                  {EXAM_TYPES.map((e) => (
+                    <option key={e.value} value={e.value}>
+                      {e.label}
                     </option>
                   ))}
-                </optgroup>
-              ))}
-            </select>
-          </Field>
-          <Field label="Language" required>
-            <select
-              {...register('language')}
-              className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-              style={inputStyle}
-            >
-              {LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <div className="sm:col-span-2">
-            <Field label="Description">
-              <textarea
-                {...register('description')}
-                rows={3}
-                placeholder="Tell us more about this resource…"
-                className="rounded-xl px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500 transition-all w-full"
-                style={inputStyle}
-              />
-            </Field>
-          </div>
-          {/* Tags */}
-          <div className="sm:col-span-2">
-            <TagPicker
-              availableTags={availableTags}
-              setAvailableTags={setAvailableTags}
-              selectedIds={selectedTagIds}
-              onChange={setSelectedTagIds}
-            />
-          </div>
-        </div>
-      </section>
-
-      {/* ── Step 5: Additional details ─────────────────── */}
-      {['BOOK', 'COURSE', 'EXAM_PAPER', 'DOCUMENT'].includes(selectedType) && (
-        <section className="flex flex-col gap-4">
-          <SectionHeader step={5} title="Additional details" subtitle="Optional" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {['BOOK', 'COURSE', 'DOCUMENT'].includes(selectedType) && (
-              <Field label="Author">
-                <input
-                  {...register('author')}
-                  placeholder="e.g. Thomas H. Cormen"
-                  className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                  style={inputStyle}
-                />
+                </Select>
               </Field>
-            )}
-            {['BOOK', 'DOCUMENT'].includes(selectedType) && (
-              <Field label="Publisher">
-                <input
-                  {...register('publisher')}
-                  placeholder="e.g. MIT Press"
-                  className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                  style={inputStyle}
-                />
+              <Field
+                label="Grade or level"
+                id="examGrade"
+                optional
+                hint="For example A/L or Grade 11"
+              >
+                <Input {...register('examGrade')} autoComplete="off" />
               </Field>
-            )}
-            {selectedType === 'BOOK' && (
-              <Field label="ISBN">
-                <input
-                  {...register('isbn')}
-                  placeholder="e.g. 978-0-262-03384-8"
-                  className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                  style={inputStyle}
-                />
+              <Field
+                label="Set by"
+                id="examInstitution"
+                optional
+                hint="The board, school or university"
+                className="sm:col-span-2"
+              >
+                <Input {...register('examInstitution')} autoComplete="off" />
               </Field>
-            )}
-            {['BOOK', 'DOCUMENT', 'COURSE'].includes(selectedType) && (
-              <Field label="Publication year">
-                <input
-                  {...register('publicationYear')}
-                  type="number"
-                  placeholder={`e.g. ${new Date().getFullYear()}`}
-                  min="1900"
-                  max={new Date().getFullYear()}
-                  className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                  style={inputStyle}
-                />
-              </Field>
-            )}
-            {['BOOK', 'DOCUMENT', 'EXAM_PAPER'].includes(selectedType) && (
-              <Field label="Page count">
-                <input
-                  {...register('pageCount')}
-                  type="number"
-                  placeholder="e.g. 256"
-                  min="1"
-                  className="h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all"
-                  style={inputStyle}
-                />
-              </Field>
-            )}
-          </div>
-        </section>
-      )}
-
-      {/* ── Progress ───────────────────────────────────── */}
-      {uploading && (
-        <div
-          className="flex flex-col gap-3 p-4 rounded-xl"
-          style={{ border: '1px solid #93c5fd', backgroundColor: '#eff6ff' }}
-        >
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <svg className="animate-spin h-4 w-4 text-blue-600" fill="none" viewBox="0 0 24 24">
-                <circle
-                  className="opacity-25"
-                  cx="12"
-                  cy="12"
-                  r="10"
-                  stroke="currentColor"
-                  strokeWidth="4"
-                />
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v8H4z" />
-              </svg>
-              <span className="text-sm font-medium text-blue-700">Uploading…</span>
             </div>
-            <span className="text-sm font-bold text-blue-700">{progress}%</span>
-          </div>
-          <div
-            className="w-full rounded-full h-1.5 overflow-hidden"
-            style={{ backgroundColor: '#bfdbfe' }}
-          >
+          </Fieldset>
+        )}
+
+        {extras.length > 0 && (
+          <Fieldset legend="More details" description="All optional. They help people find it.">
+            <div className="grid gap-4 sm:grid-cols-2">
+              {extras.includes('author') && (
+                <Field label={AUTHOR_LABEL[type]} id="author" className="sm:col-span-2">
+                  <Input {...register('author')} autoComplete="off" />
+                </Field>
+              )}
+              {extras.includes('publisher') && (
+                <Field label="Publisher" id="publisher">
+                  <Input {...register('publisher')} autoComplete="off" />
+                </Field>
+              )}
+              {extras.includes('isbn') && (
+                <Field label="ISBN" id="isbn" error={errors.isbn?.message}>
+                  <Input {...register('isbn')} inputMode="numeric" autoComplete="off" />
+                </Field>
+              )}
+              {extras.includes('publicationYear') && (
+                <Field
+                  label="Year published"
+                  id="publicationYear"
+                  error={errors.publicationYear?.message}
+                >
+                  <Input
+                    {...register('publicationYear')}
+                    inputMode="numeric"
+                    maxLength={4}
+                    autoComplete="off"
+                  />
+                </Field>
+              )}
+              {extras.includes('pageCount') && (
+                <Field label="Pages" id="pageCount" error={errors.pageCount?.message}>
+                  <Input {...register('pageCount')} inputMode="numeric" autoComplete="off" />
+                </Field>
+              )}
+            </div>
+          </Fieldset>
+        )}
+
+        <TagPicker
+          available={availableTags}
+          setAvailable={setAvailableTags}
+          selected={tagIds}
+          onChange={setTagIds}
+        />
+
+        <CoverPicker cover={cover} onChange={setCover} />
+
+        <div className="flex flex-wrap justify-between gap-2 border-t border-rule pt-5">
+          <Button variant="ghost" onClick={() => go(0)}>
+            Back
+          </Button>
+          <Button onClick={nextFromDetails}>Continue to review</Button>
+        </div>
+      </div>
+
+      {/* Step 3: review */}
+      <div hidden={step !== 2} className="flex flex-col gap-6">
+        <dl className="divide-y divide-rule border-y border-rule">
+          {[
+            {
+              label: 'File',
+              value: isCourse
+                ? `${lessons.length} ${lessons.length === 1 ? 'lesson' : 'lessons'}, ${lessons.filter((l) => l.file).length} with files`
+                : file
+                  ? `${file.name} (${mb(file.size)})`
+                  : 'None',
+              edit: 0 as Step,
+            },
+            { label: 'Type', value: typeMeta(type).label, edit: 0 as Step },
+            { label: 'Title', value: title, edit: 1 as Step },
+            { label: 'Category', value: category, edit: 1 as Step },
+            {
+              label: 'Language',
+              value: LANGUAGES.find((l) => l.value === watch('language'))?.label,
+              edit: 1 as Step,
+            },
+            ...(type === 'EXAM_PAPER'
+              ? [
+                  {
+                    label: 'Exam',
+                    value: [watch('examSubject'), watch('examYear'), watch('examGrade')]
+                      .filter(Boolean)
+                      .join(' · '),
+                    edit: 1 as Step,
+                  },
+                ]
+              : []),
+            ...(tagIds.length
+              ? [
+                  {
+                    label: 'Tags',
+                    value: availableTags
+                      .filter((t) => tagIds.includes(t.id))
+                      .map((t) => t.name)
+                      .join(', '),
+                    edit: 1 as Step,
+                  },
+                ]
+              : []),
+            {
+              label: 'Cover',
+              value: cover ? cover.name : 'Plain cover from the title',
+              edit: 1 as Step,
+            },
+          ].map((row) => (
             <div
-              className="h-1.5 rounded-full bg-blue-600 transition-all duration-300"
-              style={{ width: `${progress}%` }}
+              key={row.label}
+              className="grid grid-cols-[6.5rem_minmax(0,1fr)_auto] items-baseline gap-3 py-3 sm:grid-cols-[9rem_minmax(0,1fr)_auto]"
+            >
+              <dt className="text-sm text-ink-2">{row.label}</dt>
+              <dd className="break-words text-sm font-semibold">{row.value || '—'}</dd>
+              <dd>
+                <button
+                  type="button"
+                  onClick={() => go(row.edit)}
+                  className="text-sm underline underline-offset-2"
+                  aria-label={`Change ${row.label.toLowerCase()}`}
+                >
+                  Change
+                </button>
+              </dd>
+            </div>
+          ))}
+        </dl>
+
+        <p className="max-w-[60ch] text-sm text-ink-2">
+          Uploads are checked for viruses, then reviewed by a moderator before they&apos;re public.
+          Only share things you have the right to share.
+        </p>
+
+        {submitError && <Alert tone="error">{submitError}</Alert>}
+
+        {progress !== null && (
+          <div>
+            <div className="mb-1 flex justify-between text-sm">
+              <span>{progress < 100 ? 'Uploading' : 'Finishing up'}</span>
+              <span className="tabular">{progress}%</span>
+            </div>
+            <progress
+              value={progress}
+              max={100}
+              aria-label="Upload progress"
+              className="h-2 w-full appearance-none overflow-hidden rounded-full bg-sunken [&::-moz-progress-bar]:bg-ink [&::-webkit-progress-bar]:bg-sunken [&::-webkit-progress-value]:bg-ink"
             />
           </div>
-        </div>
-      )}
+        )}
 
-      {/* ── Root error ─────────────────────────────────── */}
-      {errors.root && (
-        <div
-          className="flex items-center gap-3 px-4 py-3 rounded-xl"
-          style={{ border: '1px solid #fca5a5', backgroundColor: '#fef2f2' }}
-        >
-          <svg
-            width="16"
-            height="16"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="#ef4444"
-            strokeWidth={2}
-            className="shrink-0"
-          >
-            <circle cx="12" cy="12" r="10" />
-            <path d="M12 8v4M12 16h.01" strokeLinecap="round" />
-          </svg>
-          <p className="text-sm text-red-600">{errors.root.message}</p>
+        <div className="flex flex-wrap justify-between gap-2 border-t border-rule pt-5">
+          <Button variant="ghost" onClick={() => go(1)} disabled={progress !== null}>
+            Back
+          </Button>
+          <Button onClick={submit} disabled={progress !== null}>
+            {progress !== null ? `Uploading ${progress}%` : 'Upload'}
+          </Button>
         </div>
-      )}
-
-      {/* ── Submit ─────────────────────────────────────── */}
-      <div
-        className="flex items-center justify-between gap-4 pt-6"
-        style={{ borderTop: '1px solid hsl(var(--border))' }}
-      >
-        <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          Your upload will be reviewed by moderators before appearing publicly.
-        </p>
-        <button
-          type="submit"
-          disabled={uploading}
-          className="flex items-center gap-2 px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-semibold hover:bg-blue-700 active:scale-[0.98] transition-all disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
-        >
-          <svg
-            width="15"
-            height="15"
-            fill="none"
-            viewBox="0 0 24 24"
-            stroke="currentColor"
-            strokeWidth={2.5}
-          >
-            <path
-              d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
-          {uploading ? `Uploading ${progress}%…` : 'Upload resource'}
-        </button>
       </div>
     </form>
   );
