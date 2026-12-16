@@ -1,162 +1,133 @@
 'use client';
-import { Suspense, useState, useRef, useEffect } from 'react';
+import { Suspense, useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { http } from '@/lib/api';
-import { CheckCircle, Mail } from 'lucide-react';
 import { getErrorMessage } from '@/lib/errors';
+import { Field } from '@/components/ui/Field';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Spinner } from '@/components/ui/Spinner';
+import { AuthHeader, CodeInput } from '@/components/auth/AuthParts';
+import { AuthSplit } from '@/components/auth/AuthSplit';
+
+const RESEND_WAIT = 30; // seconds before "Send another" comes back
 
 function VerifyEmail() {
   const { user, setUser } = useAuthStore();
   const router = useRouter();
-  const [code, setCode] = useState(['', '', '', '', '', '']);
+  const params = useSearchParams();
+  const from = params.get('from');
+
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const [resending, setResending] = useState(false);
-  const [resent, setResent] = useState(false);
-  const inputs = useRef<(HTMLInputElement | null)[]>([]);
-  const searchParams = useSearchParams();
-  const from = searchParams.get('from');
+  const [resentAt, setResentAt] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    // If already verified, redirect to browse
     if (user?.isEmailVerified) router.replace('/browse');
   }, [user, router]);
 
-  const handleChange = (i: number, val: string) => {
-    if (!/^\d*$/.test(val)) return; // digits only
-    const next = [...code];
-    next[i] = val.slice(-1);
-    setCode(next);
-    if (val && i < 5) inputs.current[i + 1]?.focus();
-  };
+  // Tick once a second while the resend button is waiting.
+  useEffect(() => {
+    if (!resentAt) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [resentAt]);
+  const wait = resentAt ? Math.max(0, RESEND_WAIT - Math.floor((now - resentAt) / 1000)) : 0;
 
-  const handleKeyDown = (i: number, e: React.KeyboardEvent) => {
-    if (e.key === 'Backspace' && !code[i] && i > 0) {
-      inputs.current[i - 1]?.focus();
-    }
-  };
-
-  const handlePaste = (e: React.ClipboardEvent) => {
-    e.preventDefault();
-    const pasted = e.clipboardData.getData('text').replace(/\D/g, '').slice(0, 6);
-    if (pasted.length === 6) {
-      setCode(pasted.split(''));
-      inputs.current[5]?.focus();
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const fullCode = code.join('');
-    if (fullCode.length < 6) {
-      setError('Enter all 6 digits');
+  const verify = async (value: string) => {
+    if (value.length !== 6) {
+      setError('Enter all six digits of the code');
+      document.getElementById('code')?.focus();
       return;
     }
     setLoading(true);
     setError('');
     try {
-      await http.post('/auth/verify-email', { code: fullCode });
-      // Update local user state
+      await http.post('/auth/verify-email', { code: value });
       if (user) setUser({ ...user, isEmailVerified: true });
-      router.replace('/browse');
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Invalid code'));
-      setCode(['', '', '', '', '', '']);
-      inputs.current[0]?.focus();
+      router.replace(from === 'upload' ? '/upload' : '/browse');
+    } catch (err) {
+      setError(getErrorMessage(err, 'That code is wrong or has expired.'));
+      setCode('');
+      document.getElementById('code')?.focus();
     } finally {
       setLoading(false);
     }
   };
 
-  const handleResend = async () => {
+  const resend = async () => {
     setResending(true);
+    setError('');
     try {
       await http.post('/auth/resend-code');
-      setResent(true);
-      setTimeout(() => setResent(false), 5000);
-    } catch {
-      setError('Failed to resend code');
+      setResentAt(Date.now());
+      setNow(Date.now());
+    } catch (err) {
+      setError(getErrorMessage(err, "We couldn't send a new code. Try again in a minute."));
     } finally {
       setResending(false);
     }
   };
 
   return (
-    <div>
+    <AuthSplit>
       {from === 'upload' && (
-        <div
-          className="rounded-xl px-4 py-3 mb-5 text-sm"
-          style={{ backgroundColor: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}
-        >
-          You need to verify your email before uploading resources.
-        </div>
+        <Alert tone="info" className="mb-6">
+          Confirm your email first, then you can upload.
+        </Alert>
       )}
-      <div className="mb-8 text-center">
-        <Mail className="w-10 h-10 mb-3" />
-        <h1 className="text-2xl font-bold mb-1">Check your email</h1>
-        <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          We sent a 6-digit code to{' '}
-          <span className="font-medium" style={{ color: 'hsl(var(--foreground))' }}>
-            {user?.email}
-          </span>
-        </p>
-      </div>
+      <AuthHeader title="Confirm your email">
+        We sent a six-digit code to{' '}
+        {user?.email ? <strong className="text-ink">{user.email}</strong> : 'your email address'}.
+      </AuthHeader>
 
-      <form onSubmit={handleSubmit} className="flex flex-col gap-6">
-        {/* 6-digit code input */}
-        <div className="flex gap-2 justify-center" onPaste={handlePaste}>
-          {code.map((digit, i) => (
-            <input
-              key={i}
-              ref={(el) => {
-                inputs.current[i] = el;
-              }}
-              type="text"
-              inputMode="numeric"
-              maxLength={1}
-              value={digit}
-              onChange={(e) => handleChange(i, e.target.value)}
-              onKeyDown={(e) => handleKeyDown(i, e)}
-              className="w-12 h-14 text-center text-xl font-bold rounded-xl outline-none transition-all focus:ring-2 focus:ring-blue-500"
-              style={{
-                border: `2px solid ${digit ? '#2563eb' : 'hsl(var(--border))'}`,
-                backgroundColor: 'hsl(var(--background))',
-                color: 'hsl(var(--foreground))',
-              }}
-            />
-          ))}
-        </div>
-
-        {error && <p className="text-sm text-red-500 text-center">{error}</p>}
-
-        {resent && (
-          <p className="text-sm text-green-600 text-center inline-flex items-center justify-center gap-1">
-            <CheckCircle className="w-4 h-4" />
-            New code sent to your email
-          </p>
-        )}
-
-        <button
-          type="submit"
-          disabled={loading || code.join('').length < 6}
-          className="h-10 rounded-xl bg-blue-600 text-white font-medium text-sm hover:bg-blue-700 transition-colors disabled:opacity-50"
-        >
-          {loading ? 'Verifying…' : 'Verify email'}
-        </button>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          verify(code);
+        }}
+        noValidate
+        className="flex flex-col gap-5"
+      >
+        <Field label="Six-digit code" id="code" error={error}>
+          <CodeInput
+            value={code}
+            autoFocus
+            onChange={(v) => {
+              setCode(v);
+              // Submit as soon as the sixth digit lands (typed, pasted or autofilled).
+              if (v.length === 6 && !loading) verify(v);
+            }}
+          />
+        </Field>
+        <Button type="submit" block disabled={loading}>
+          {loading && <Spinner />}
+          {loading ? 'Checking…' : 'Confirm email'}
+        </Button>
       </form>
 
-      <div className="mt-6 text-center text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        Didn&apos;t receive it?{' '}
-        <button
-          onClick={handleResend}
-          disabled={resending}
-          className="text-blue-600 hover:underline font-medium disabled:opacity-50"
-        >
-          {resending ? 'Sending…' : 'Resend code'}
-        </button>
-      </div>
-    </div>
+      <p className="mt-6 text-sm text-ink-2" aria-live="polite">
+        {resentAt && wait > 0 ? (
+          <>New code sent. You can ask for another in {wait} s.</>
+        ) : (
+          <>
+            Nothing arrived?{' '}
+            <button
+              type="button"
+              onClick={resend}
+              disabled={resending}
+              className="prose-link font-semibold text-ink disabled:opacity-60"
+            >
+              {resending ? 'Sending…' : 'Send another code'}
+            </button>
+          </>
+        )}
+      </p>
+    </AuthSplit>
   );
 }
 

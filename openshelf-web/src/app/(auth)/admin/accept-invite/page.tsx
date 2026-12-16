@@ -1,249 +1,137 @@
 'use client';
-import { useState, useEffect, Suspense } from 'react';
-import { useRouter, useSearchParams } from 'next/navigation';
+import { Suspense, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { http } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
-import { Shield } from 'lucide-react';
+import { Field, Input } from '@/components/ui/Field';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Spinner } from '@/components/ui/Spinner';
+import { AuthHeader, PasswordInput } from '@/components/auth/AuthParts';
+import { AuthSplit } from '@/components/auth/AuthSplit';
+import { PasswordStrength } from '@/components/auth/PasswordStrength';
+import { usePwnedCheck } from '@/components/auth/usePwnedCheck';
 
-function AcceptInviteForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const token = searchParams.get('token');
+type Errors = Partial<Record<'name' | 'password', string>>;
 
+function AcceptInvite() {
+  const token = useSearchParams().get('token');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState(false);
+  const [done, setDone] = useState(false);
+  const [errors, setErrors] = useState<Errors>({});
   const [error, setError] = useState('');
+  const { pwned, checking } = usePwnedCheck(password);
 
-  useEffect(() => {
-    if (!token) setError('Invalid invite link. Please ask an admin to send a new one.');
-  }, [token]);
+  if (!token) {
+    return (
+      <AuthSplit>
+        <AuthHeader eyebrow="Staff invite" title="This invite link is incomplete">
+          The link is missing its token, which usually means it was cut off when copied. Open it
+          straight from the email, or ask an admin to send a new invite.
+        </AuthHeader>
+        <ButtonLink href="/admin/login" variant="secondary">
+          Go to staff sign-in
+        </ButtonLink>
+      </AuthSplit>
+    );
+  }
 
-  const validate = () => {
-    if (!name.trim()) return 'Name is required';
-    if (password.length < 8) return 'Password must be at least 8 characters';
-    if (password !== confirm) return 'Passwords do not match';
-    return null;
-  };
+  if (done) {
+    return (
+      <AuthSplit>
+        <AuthHeader eyebrow="Staff invite" title="Your staff account is ready">
+          Sign in with your email and the password you just chose. We&apos;ll email you a code as
+          the second step.
+        </AuthHeader>
+        <ButtonLink href="/admin/login" block>
+          Go to staff sign-in
+        </ButtonLink>
+      </AuthSplit>
+    );
+  }
 
-  const handleSubmit = async () => {
-    const err = validate();
-    if (err) return setError(err);
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const next: Errors = {};
+    if (name.trim().length < 2) next.name = 'Enter your name (at least 2 characters)';
+    if (password.length < 8) next.password = 'Use at least 8 characters';
+    else if (pwned)
+      next.password = 'This password has appeared in a data breach. Choose a different one.';
+    setErrors(next);
+    const first = (['name', 'password'] as const).find((k) => next[k]);
+    if (first) {
+      document.getElementById(first)?.focus();
+      return;
+    }
     setLoading(true);
     setError('');
     try {
       await http.post('/auth/accept-invite', { token, name: name.trim(), password });
-      setSuccess(true);
-      setTimeout(() => router.push('/admin/login'), 3000);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to accept invite. The link may have expired.'));
+      setDone(true);
+    } catch (err) {
+      setError(getErrorMessage(err, 'This invite has expired or was already used.'));
     } finally {
       setLoading(false);
     }
   };
 
-  const inputStyle = {
-    border: '1px solid var(--admin-border)',
-    backgroundColor: 'var(--admin-surface)',
-    color: 'var(--admin-text)',
-  };
-
-  // ── Token missing ─────────────────────────────────────────
-  if (!token) {
-    return (
-      <div className="text-center flex flex-col items-center gap-3">
-        <div
-          className="w-12 h-12 rounded-2xl flex items-center justify-center"
-          style={{ backgroundColor: '#fee2e2' }}
-        >
-          <Shield className="w-6 h-6" style={{ color: '#991b1b' }} />
-        </div>
-        <h2 className="text-lg font-bold" style={{ color: 'var(--admin-text)' }}>
-          Invalid invite link
-        </h2>
-        <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-          This link is missing a token. Please ask an admin to send you a new invite.
-        </p>
-        <a href="/admin/login" className="text-sm font-medium mt-2" style={{ color: '#1e40af' }}>
-          Back to admin login
-        </a>
-      </div>
-    );
-  }
-
-  // ── Success state ─────────────────────────────────────────
-  if (success) {
-    return (
-      <div className="text-center flex flex-col items-center gap-3">
-        <div
-          className="w-12 h-12 rounded-2xl flex items-center justify-center"
-          style={{ backgroundColor: '#dcfce7' }}
-        >
-          <Shield className="w-6 h-6" style={{ color: '#166534' }} />
-        </div>
-        <h2 className="text-lg font-bold" style={{ color: 'var(--admin-text)' }}>
-          Account created!
-        </h2>
-        <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-          Redirecting you to the admin login…
-        </p>
-        <a href="/admin/login" className="text-sm font-medium" style={{ color: '#1e40af' }}>
-          Click here if not redirected
-        </a>
-      </div>
-    );
-  }
-
-  // ── Form ──────────────────────────────────────────────────
   return (
-    <>
-      {/* Header */}
-      <div className="flex flex-col items-center gap-3 mb-8">
-        <div
-          className="w-12 h-12 rounded-2xl flex items-center justify-center"
-          style={{ backgroundColor: '#eff6ff' }}
+    <AuthSplit>
+      <AuthHeader eyebrow="Staff invite" title="Set up your staff account">
+        You&apos;ve been invited to help run OpenShelf. Choose your name and a password.
+      </AuthHeader>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        {error && (
+          <Alert tone="error" title="Couldn't accept the invite">
+            {error} Ask an admin to send a new one.
+          </Alert>
+        )}
+        <Field
+          label="Name"
+          id="name"
+          hint="Other staff see this in the audit log."
+          error={errors.name}
         >
-          <Shield className="w-6 h-6" style={{ color: '#1e40af' }} />
+          <Input
+            type="text"
+            autoComplete="name"
+            autoCapitalize="words"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </Field>
+        <div className="flex flex-col gap-2">
+          <Field
+            label="Password"
+            id="password"
+            hint="At least 8 characters; longer is better."
+            error={errors.password}
+          >
+            <PasswordInput
+              autoComplete="new-password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+            />
+          </Field>
+          <PasswordStrength password={password} pwned={pwned} checking={checking} />
         </div>
-        <div className="text-center">
-          <h1 className="text-xl font-bold mb-1" style={{ color: 'var(--admin-text)' }}>
-            Accept your invite
-          </h1>
-          <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-            Set up your OpenShelf staff account
-          </p>
-        </div>
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div
-          className="rounded-xl px-4 py-3 mb-5 text-sm"
-          style={{ backgroundColor: '#fef2f2', border: '1px solid #fca5a5', color: '#991b1b' }}
-        >
-          {error}
-        </div>
-      )}
-
-      {/* Name */}
-      <div className="flex flex-col gap-1.5 mb-4">
-        <label
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--admin-muted)' }}
-        >
-          Full name
-        </label>
-        <input
-          type="text"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Your name"
-          className="h-10 rounded-xl px-3 text-sm outline-none w-full"
-          style={inputStyle}
-          autoFocus
-        />
-      </div>
-
-      {/* Password */}
-      <div className="flex flex-col gap-1.5 mb-4">
-        <label
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--admin-muted)' }}
-        >
-          Password
-        </label>
-        <input
-          type="password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          placeholder="At least 8 characters"
-          className="h-10 rounded-xl px-3 text-sm outline-none w-full"
-          style={inputStyle}
-        />
-      </div>
-
-      {/* Confirm password */}
-      <div className="flex flex-col gap-1.5 mb-2">
-        <label
-          className="text-xs font-semibold uppercase tracking-wider"
-          style={{ color: 'var(--admin-muted)' }}
-        >
-          Confirm password
-        </label>
-        <input
-          type="password"
-          value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleSubmit();
-          }}
-          placeholder="Repeat your password"
-          className="h-10 rounded-xl px-3 text-sm outline-none w-full"
-          style={inputStyle}
-        />
-      </div>
-
-      {/* Password strength hint */}
-      {password.length > 0 && (
-        <div
-          className="rounded-lg px-3 py-2 text-xs mb-5"
-          style={{
-            backgroundColor: password.length >= 8 ? '#dcfce7' : '#fef3c7',
-            color: password.length >= 8 ? '#166534' : '#92400e',
-          }}
-        >
-          {password.length >= 8
-            ? '✓ Password length is good'
-            : `${8 - password.length} more character${8 - password.length !== 1 ? 's' : ''} needed`}
-        </div>
-      )}
-
-      {/* Submit */}
-      <button
-        onClick={handleSubmit}
-        disabled={loading || !name.trim() || !password || !confirm}
-        className="w-full h-10 rounded-xl text-sm font-semibold mt-2 disabled:opacity-50 transition-colors"
-        style={{ backgroundColor: '#1e40af', color: '#ffffff' }}
-      >
-        {loading ? 'Creating account…' : 'Create my account'}
-      </button>
-
-      <p className="text-xs text-center mt-4" style={{ color: 'var(--admin-muted)' }}>
-        Already have an account?{' '}
-        <a href="/admin/login" style={{ color: '#1e40af', fontWeight: 500 }}>
-          Sign in
-        </a>
-      </p>
-    </>
+        <Button type="submit" block disabled={loading || pwned === true}>
+          {loading && <Spinner />}
+          {loading ? 'Setting up…' : 'Create staff account'}
+        </Button>
+      </form>
+    </AuthSplit>
   );
 }
 
+// useSearchParams needs a Suspense boundary or the production build fails.
 export default function AcceptInvitePage() {
   return (
-    <div
-      className="min-h-screen flex items-center justify-center p-4"
-      style={{ backgroundColor: 'hsl(var(--muted))' }}
-    >
-      <div
-        className="w-full max-w-md rounded-2xl p-8"
-        style={{
-          backgroundColor: 'hsl(var(--background))',
-          border: '1px solid hsl(var(--border))',
-          boxShadow: '0 4px 24px rgba(0,0,0,0.06)',
-        }}
-      >
-        <Suspense
-          fallback={
-            <div className="text-center text-sm" style={{ color: 'var(--admin-muted)' }}>
-              Loading…
-            </div>
-          }
-        >
-          <AcceptInviteForm />
-        </Suspense>
-      </div>
-    </div>
+    <Suspense>
+      <AcceptInvite />
+    </Suspense>
   );
 }

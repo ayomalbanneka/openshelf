@@ -20,6 +20,7 @@
   --highlight: #f2d53c;
   --status-error: #b3261e;
   --status-success: #1e6b45;
+  --status-warning: #8a5400;
   --type-book: #2f5d8a;
   --type-course: #3f6e4a;
   --type-exam: #8a5f00;
@@ -50,6 +51,7 @@
   --highlight: #e3c431;
   --status-error: #f28b7f;
   --status-success: #6fc79a;
+  --status-warning: #e2b04f;
   --type-book: #7fa8d1;
   --type-course: #86b48f;
   --type-exam: #d7a63a;
@@ -69,6 +71,7 @@
   --color-highlight: var(--highlight);
   --color-error: var(--status-error);
   --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
   --color-type-book: var(--type-book);
   --color-type-course: var(--type-course);
   --color-type-exam: var(--type-exam);

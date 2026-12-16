@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useRef } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
+import { Spinner } from '@/components/ui/Spinner';
 
 function OAuthCallback() {
   const router = useRouter();
@@ -25,7 +26,7 @@ function OAuthCallback() {
     }
 
     fetchMe()
-      .then(() => router.replace('/dashboard'))
+      .then(() => router.replace('/browse'))
       .catch(() => router.replace('/login?error=Sign-in%20failed.%20Please%20try%20again.'));
   }, [router, searchParams, fetchMe]);
 
@@ -34,11 +35,9 @@ function OAuthCallback() {
 
 function SigningIn() {
   return (
-    <div className="flex flex-col items-center justify-center gap-3 py-16">
-      <div className="w-8 h-8 rounded-full border-2 border-blue-600 border-t-transparent animate-spin" />
-      <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        Signing you in…
-      </p>
+    <div role="status" className="flex max-w-[26rem] items-center gap-3 py-16 text-ink-2">
+      <Spinner className="size-5" />
+      <p className="text-base">Signing you in…</p>
     </div>
   );
 }
