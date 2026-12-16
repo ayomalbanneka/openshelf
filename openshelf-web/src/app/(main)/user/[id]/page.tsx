@@ -1,65 +1,43 @@
+import { cache } from 'react';
 import { notFound } from 'next/navigation';
+import type { Metadata } from 'next';
 import { serverApi } from '@/lib/server-api';
 import { UserProfile } from '@/components/user/UserProfile';
-import type { Metadata } from 'next';
 
 type Props = { params: Promise<{ id: string }> };
 
-async function getUser(id: string) {
-  const res = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/users/${id}`, {
-    next: { revalidate: 3600 },
-  });
-  if (!res.ok) return null;
-  return res.json();
-}
+// One request per render, shared by generateMetadata and the page.
+const getProfile = cache((id: string) => serverApi.users.getProfile(id).catch(() => null));
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const user = await getUser(id);
+  const user = await getProfile(id);
+  if (!user) return { title: 'Reader not found' };
 
-  if (!user) return { title: 'User Not Found' };
-
-  const title = `${user.name} (@${user.username ?? id}) — OpenShelf`;
+  const uploads = user._count?.uploads ?? 0;
   const description = user.bio
     ? user.bio.slice(0, 160)
-    : `${user.name} is a contributor on OpenShelf with ${user._count?.resources ?? 0} uploads.`;
+    : `${user.name} has shared ${uploads} ${uploads === 1 ? 'resource' : 'resources'} on OpenShelf.`;
 
   return {
-    title,
+    title: user.name,
     description,
-    alternates: { canonical: `${process.env.NEXT_PUBLIC_APP_URL}/user/${id}` },
+    alternates: { canonical: `/user/${id}` },
     openGraph: {
-      title,
+      title: user.name,
       description,
-      images: user.avatarUrl ? [{ url: user.avatarUrl }] : ['/og-default.png'],
+      images: user.avatarUrl ? [{ url: user.avatarUrl }] : undefined,
     },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
+    twitter: { card: 'summary', title: user.name, description },
   };
 }
 
 export default async function UserProfilePage({ params }: Props) {
   const { id } = await params;
-
-  let user;
-  let uploads;
-  try {
-    [user, uploads] = await Promise.all([
-      serverApi.users.getProfile(id),
-      serverApi.users.getUploads(id),
-    ]);
-  } catch (e) {
-    console.error(`Failed to fetch data for user`, e);
-    notFound();
-  }
-
-  const userWithBadges = {
-    ...user,
-    badges: user.badges,
-  };
-
-  return <UserProfile user={userWithBadges} uploads={uploads} />;
+  const user = await getProfile(id);
+  if (!user) notFound();
+  const uploads = await serverApi.users.getUploads(id).catch(() => []);
+  return (
+    <UserProfile user={user} uploads={Array.isArray(uploads) ? uploads : (uploads.data ?? [])} />
+  );
 }
