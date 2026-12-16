@@ -17,8 +17,9 @@ on:
   push:
     branches: [ "main", "develop" ]
   pull_request:
-    # The branches below must be a subset of the branches above
-    branches: [ "main" ]
+    # The branches below must be a subset of the branches above.
+    # develop included: almost every PR targets it.
+    branches: [ "main", "develop" ]
   schedule:
     - cron: '40 21 * * 4'
 

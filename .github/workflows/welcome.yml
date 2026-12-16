@@ -3,7 +3,9 @@ name: 👋 Welcome New Contributors
 on:
   issues:
     types: [opened]
-  pull_request:
+  # pull_request_target so the comment can be posted on PRs from forks, which
+  # is exactly where first-time contributors come from. No PR code is run.
+  pull_request_target:
     types: [opened]
 
 permissions:
