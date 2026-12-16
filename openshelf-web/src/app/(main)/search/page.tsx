@@ -5,7 +5,7 @@ import { SearchFilters } from '@/components/search/SearchFilters';
 import { Frown, Search } from 'lucide-react';
 import type { Metadata } from 'next';
 
-type SearchHit = Parameters<typeof SearchResultCard>[0]['hit'];
+import type { SearchHit } from '@/components/search/SearchResultCard';
 
 interface Props {
   searchParams: Promise<{

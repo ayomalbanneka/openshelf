@@ -1,10 +1,15 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import Link from 'next/link';
+import { Cover } from '@/components/catalog/Cover';
+import { ProgressBar } from '@/components/catalog/ProgressBar';
+import { typeMeta } from '@/lib/resource-meta';
+import type { ResourceType } from '@/types';
+import { cn } from '@/lib/utils';
 
-interface ProgressItem {
+export interface ProgressItem {
   id: string;
   currentPage: number;
   totalPages?: number;
@@ -14,103 +19,102 @@ interface ProgressItem {
     id: string;
     title: string;
     slug: string;
-    type: string;
+    type: ResourceType;
+    language?: string;
     thumbnailUrl?: string;
     author?: string;
     pageCount?: number;
   };
 }
 
-const ICONS: Record<string, string> = {
-  BOOK: '📖',
-  COURSE: '🎓',
-  EXAM_PAPER: '📝',
-  DOCUMENT: '📄',
-  AUDIO: '🎧',
-};
-
-export function ContinueReading() {
-  const { user } = useAuthStore();
-  const [items, setItems] = useState<ProgressItem[]>([]);
-  const [loading, setLoading] = useState(true);
+export function useContinueReading() {
+  const user = useAuthStore((s) => s.user);
+  const [items, setItems] = useState<ProgressItem[] | null>(null);
+  const userId = user?.id;
 
   useEffect(() => {
-    if (!user) {
-      setLoading(false);
-      return;
-    }
+    if (!userId) return;
+    let active = true;
     api.progress
       .getMine()
-      .then(setItems)
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [user]);
+      .then((data: ProgressItem[]) => active && setItems(Array.isArray(data) ? data : []))
+      .catch(() => active && setItems([]));
+    return () => {
+      active = false;
+    };
+  }, [userId]);
 
-  if (!user || loading || items.length === 0) return null;
+  return userId ? items : [];
+}
 
+function progressText(item: ProgressItem) {
+  const pct = Math.round(item.percentage);
+  if (item.currentPage && item.totalPages) return `Page ${item.currentPage} of ${item.totalPages} · ${pct}%`;
+  return `${pct}% done`;
+}
+
+export function ContinueReadingList({ items, layout = 'rows' }: { items: ProgressItem[]; layout?: 'rows' | 'strip' }) {
   return (
-    <div className="mb-10">
-      <h2 className="text-xl font-bold mb-4">Continue reading</h2>
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-        {items.map((item) => (
-          <Link
+    <ul
+      className={cn(
+        layout === 'strip'
+          ? 'no-scrollbar -mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto px-4 sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3'
+          : 'grid grid-cols-1 gap-x-8 border-t border-rule sm:grid-cols-2'
+      )}
+    >
+      {items.map((item) => {
+        const meta = typeMeta(item.resource.type);
+        const verb = item.resource.type === 'AUDIO' ? 'Keep listening' : 'Continue';
+        return (
+          <li
             key={item.id}
-            href={`/resources/${item.resource.slug}`}
-            className="flex items-center gap-3 p-3 rounded-xl transition-all hover:-translate-y-0.5 group"
-            style={{
-              border: '1px solid hsl(var(--border))',
-              backgroundColor: 'hsl(var(--background))',
-            }}
+            className={cn(
+              layout === 'strip'
+                ? 'w-[85%] shrink-0 snap-start rounded-control border border-rule bg-surface sm:w-auto'
+                : 'border-b border-rule'
+            )}
           >
-            {/* Icon / thumbnail */}
-            <div
-              className="h-12 w-10 rounded-lg flex items-center justify-center shrink-0 text-xl"
-              style={{ backgroundColor: 'hsl(var(--muted))' }}
-            >
-              {item.resource.thumbnailUrl ? (
-                <img
-                  src={item.resource.thumbnailUrl}
-                  alt={item.resource.title}
-                  className="h-12 w-10 object-cover rounded-lg"
-                />
-              ) : (
-                ICONS[item.resource.type] || '📄'
-              )}
-            </div>
-
-            {/* Info */}
-            <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium truncate group-hover:text-blue-600 transition-colors">
-                {item.resource.title}
-              </p>
-              {item.resource.author && (
-                <p className="text-xs truncate" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  {item.resource.author}
-                </p>
-              )}
-
-              {/* Progress bar */}
-              <div className="mt-1.5">
-                <div
-                  className="w-full rounded-full h-1"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                >
-                  <div
-                    className="h-1 rounded-full bg-blue-600 transition-all"
-                    style={{ width: `${item.percentage}%` }}
-                  />
-                </div>
-                <p className="text-xs mt-0.5" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                  {Math.round(item.percentage)}%
-                  {item.totalPages && item.currentPage
-                    ? ` · p.${item.currentPage} of ${item.totalPages}`
-                    : ''}
-                </p>
+            <article className={cn('group relative flex gap-3', layout === 'strip' ? 'p-3' : 'py-3')}>
+              <div className="w-12 shrink-0">
+                <Cover resource={item.resource} sizes="48px" scale="sm" className="ring-1 ring-rule" />
               </div>
-            </div>
-          </Link>
-        ))}
+              <div className="flex min-w-0 flex-1 flex-col gap-1">
+                <h3 className="font-display text-base font-semibold leading-snug line-clamp-2">
+                  <Link
+                    href={`/resources/${item.resource.slug}`}
+                    prefetch={false}
+                    className="stretched-link decoration-1 underline-offset-3 group-hover:underline"
+                  >
+                    <span className="sr-only">{verb}: </span>
+                    {item.resource.title}
+                  </Link>
+                </h3>
+                <p className="font-mono text-xs text-ink-2 tabular">{progressText(item)}</p>
+                <ProgressBar value={item.percentage} label={`${meta.label} progress`} className="mt-1" />
+              </div>
+            </article>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Continue reading strip for the top of Browse. Renders nothing if there's nothing in progress. */
+export function ContinueReading() {
+  const items = useContinueReading();
+  if (!items || items.length === 0) return null;
+  return (
+    <section aria-labelledby="continue-heading" className="mb-8">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id="continue-heading" className="font-display text-2xl font-semibold">
+          Continue reading
+        </h2>
+        <Link href="/library" className="prose-link text-sm font-semibold">
+          Your library
+        </Link>
       </div>
-    </div>
+      <ContinueReadingList items={items.slice(0, 3)} layout="strip" />
+    </section>
   );
 }

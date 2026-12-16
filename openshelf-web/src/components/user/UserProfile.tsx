@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import { ResourceCard } from '@/components/resource/ResourceCard';
+import { ResourceList } from '@/components/catalog/ResourceList';
 import Link from 'next/link';
 import Image from 'next/image';
 import type { Resource } from '@/types';
@@ -296,11 +296,7 @@ export function UserProfile({ user, uploads }: Props) {
             )}
           </div>
         ) : (
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-            {uploads.map((r) => (
-              <ResourceCard key={r.id} resource={r} />
-            ))}
-          </div>
+          <ResourceList resources={uploads} />
         ))}
 
       {/* ── About tab ────────────────────────────────────── */}

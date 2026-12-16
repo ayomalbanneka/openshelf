@@ -2,7 +2,8 @@
 import { useState, useEffect } from 'react';
 import { api } from '@/lib/api';
 import { useAuthStore } from '@/store/auth.store';
-import { ResourceCard } from '@/components/resource/ResourceCard';
+import { ResourceRow } from '@/components/catalog/ResourceRow';
+import { LIST_CLASSES } from '@/components/catalog/ResourceList';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { LibraryBig, Lock } from 'lucide-react';
@@ -185,23 +186,23 @@ export function ListDetail({ listId }: { listId: string }) {
           )}
         </div>
       ) : (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        <ul className={LIST_CLASSES}>
           {list.items.map((item) => (
-            <div key={item.id} className="relative group">
-              <ResourceCard resource={item.resource as Resource} />
-              {isOwner && (
-                <button
-                  onClick={() => handleRemoveItem(item.id)}
-                  className="absolute top-2 right-2 h-6 w-6 rounded-full text-xs font-bold opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center text-white shadow-sm"
-                  style={{ backgroundColor: '#ef4444' }}
-                  title="Remove from list"
-                >
-                  ×
-                </button>
-              )}
-            </div>
+            <li key={item.id} className="border-b border-rule">
+              <ResourceRow resource={item.resource as Resource}>
+                {isOwner && (
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveItem(item.id)}
+                    className="relative z-10 mt-1 self-start py-2 text-xs font-semibold text-ink-2 underline underline-offset-3 hover:text-error"
+                  >
+                    Remove from list<span className="sr-only">: {item.resource.title}</span>
+                  </button>
+                )}
+              </ResourceRow>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
