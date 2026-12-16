@@ -1,12 +1,12 @@
 'use client';
-import { useState, useRef, useEffect } from 'react';
+import { Suspense, useState, useRef, useEffect } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuthStore } from '@/store/auth.store';
 import { http } from '@/lib/api';
 import { CheckCircle, Mail } from 'lucide-react';
 import { getErrorMessage } from '@/lib/errors';
 
-export default function VerifyEmailPage() {
+function VerifyEmail() {
   const { user, setUser } = useAuthStore();
   const router = useRouter();
   const [code, setCode] = useState(['', '', '', '', '', '']);
@@ -157,5 +157,14 @@ export default function VerifyEmailPage() {
         </button>
       </div>
     </div>
+  );
+}
+
+// useSearchParams needs a Suspense boundary or the production build fails.
+export default function VerifyEmailPage() {
+  return (
+    <Suspense fallback={null}>
+      <VerifyEmail />
+    </Suspense>
   );
 }
