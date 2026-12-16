@@ -8,6 +8,7 @@ import { api } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
 import { toast } from '@/lib/toast';
 import { ReadingProgress } from './ReadingProgress';
+import { useBookmark } from '@/hooks/useBookmark';
 import { CommentsSection } from './CommentsSection';
 import { ReportButton } from '@/components/resource/ReportButton';
 import { PdfViewer } from '@/components/resource/PdfViewer';
@@ -48,8 +49,7 @@ function formatBytes(bytes: number) {
 
 export function ResourceDetail({ resource }: { resource: Resource }) {
   const { user } = useAuthStore();
-  const [bookmarked, setBookmarked] = useState(false);
-  const [bookmarkLoading, setBookmarkLoading] = useState(false);
+  const { saved: bookmarked, pending: bookmarkLoading, toggle: toggleBookmark } = useBookmark(resource);
   const [lists, setLists] = useState<{ id: string; title: string }[]>([]);
   const [showListPicker, setShowListPicker] = useState(false);
   const [savingToList, setSavingToList] = useState(false);
@@ -57,29 +57,6 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
   const [showPreview, setShowPreview] = useState(false);
   const isVerified = user?.isEmailVerified ?? false;
   const TypeIcon = TYPE_ICONS[resource.type] || FileText;
-
-  useEffect(() => {
-    let isActive = true;
-
-    const loadBookmark = async () => {
-      if (!user) {
-        if (isActive) setBookmarked(false);
-        return;
-      }
-
-      try {
-        const { data } = await http.get(`/resources/${resource.slug}/bookmark`);
-        if (isActive) setBookmarked(Boolean(data.bookmarked));
-      } catch {
-        // Leave the current state if the status call fails.
-      }
-    };
-
-    loadBookmark();
-    return () => {
-      isActive = false;
-    };
-  }, [user?.id, resource.slug]);
 
   const isPdf =
     resource.mimeType === 'application/pdf' || resource.fileUrl?.toLowerCase().endsWith('.pdf');
@@ -113,21 +90,9 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
   };
 
   const handleBookmark = async () => {
-    if (!user) return;
-    setBookmarkLoading(true);
-    try {
-      if (bookmarked) {
-        await http.delete(`/resources/${resource.slug}/bookmark`);
-      } else {
-        await http.post(`/resources/${resource.slug}/bookmark`);
-      }
-      setBookmarked(!bookmarked);
-      toast.success(bookmarked ? 'Bookmark removed' : 'Bookmarked!');
-    } catch {
-      toast.error('Failed to update bookmark');
-    } finally {
-      setBookmarkLoading(false);
-    }
+    const wasSaved = bookmarked;
+    await toggleBookmark();
+    toast.success(wasSaved ? 'Bookmark removed' : 'Bookmarked!');
   };
 
   return (

@@ -1,11 +1,9 @@
 'use client';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
 import { Bookmark } from 'lucide-react';
 import { Resource } from '@/types';
-import { http } from '@/lib/api';
-import { useAuthStore } from '@/store/auth.store';
+import { useBookmark } from '@/hooks/useBookmark';
 import {
   BookOpen,
   GraduationCap,
@@ -49,61 +47,18 @@ const TYPE_ICONS: Record<string, LucideIcon> = {
 
 interface ResourceCardProps {
   resource: Resource;
-  initialSaved?: boolean;
 }
 
-export function ResourceCard({ resource, initialSaved = false }: ResourceCardProps) {
+export function ResourceCard({ resource }: ResourceCardProps) {
   const router = useRouter();
-  const { user } = useAuthStore();
   const color = TYPE_COLORS[resource.type];
   const coverBg = COVER_COLORS[resource.type] || '#1e3a5f';
 
-  const [saved, setSaved] = useState(initialSaved);
-  const [saving, setSaving] = useState(false);
+  const { saved, pending: saving, toggle } = useBookmark(resource);
 
-  useEffect(() => {
-    let isActive = true;
-
-    const loadBookmark = async () => {
-      if (!user) {
-        if (isActive) setSaved(false);
-        return;
-      }
-
-      try {
-        const { data } = await http.get(`/resources/${resource.slug}/bookmark`);
-        if (isActive) setSaved(Boolean(data.bookmarked));
-      } catch {
-        // Leave the current state if the status call fails.
-      }
-    };
-
-    loadBookmark();
-    return () => {
-      isActive = false;
-    };
-  }, [user?.id, resource.slug]);
-
-  const handleSave = async (e: React.MouseEvent) => {
+  const handleSave = (e: React.MouseEvent) => {
     e.stopPropagation(); // don't navigate to resource detail
-    if (!user) return router.push('/login');
-    if (saving) return;
-
-    setSaving(true);
-    // Optimistic update
-    setSaved((prev) => !prev);
-    try {
-      if (saved) {
-        await http.delete(`/resources/${resource.slug}/bookmark`);
-      } else {
-        await http.post(`/resources/${resource.slug}/bookmark`);
-      }
-    } catch {
-      // Revert on failure
-      setSaved((prev) => !prev);
-    } finally {
-      setSaving(false);
-    }
+    toggle();
   };
 
   return (
@@ -203,7 +158,7 @@ export function ResourceCard({ resource, initialSaved = false }: ResourceCardPro
 
         {resource.uploadedBy && (
           <Link
-            href={`/users/${resource.uploadedBy.id}`}
+            href={`/user/${resource.uploadedBy.id}`}
             onClick={(e) => e.stopPropagation()}
             className="text-xs mt-1 hover:text-blue-600 transition-colors truncate block"
             style={{ color: 'hsl(var(--muted-foreground))' }}

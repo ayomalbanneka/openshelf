@@ -37,7 +37,9 @@ export function LoginForm() {
         router.push('/verify-email');
       } else {
         toast.success('Signed in successfully!');
-        router.push('/browse');
+        // Return to the page that asked for sign-in (only same-origin paths).
+        const next = new URLSearchParams(window.location.search).get('next');
+        router.push(next && next.startsWith('/') && !next.startsWith('//') ? next : '/browse');
       }
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, 'Something went wrong'));
