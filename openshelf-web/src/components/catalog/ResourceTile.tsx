@@ -67,7 +67,11 @@ export function ResourceTile(props: Props) {
             </p>
           )}
         </div>
-        <SaveButton resource={r} className="-mr-2.5 -mt-2" />
+        <SaveButton
+          // Only what the button needs crosses to the client, not the whole resource.
+          resource={{ id: r.id, slug: r.slug, title: r.title }}
+          className="-mr-2.5 -mt-2"
+        />
       </div>
       <CatalogLine resource={r} size={false} className="-mt-1 truncate" />
     </article>

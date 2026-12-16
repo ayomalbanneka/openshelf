@@ -12,6 +12,8 @@ interface Props {
   className?: string;
   /** Unique id for the input; needed when more than one search field is on the page. */
   id?: string;
+  /** Names the search landmark; each one on a page needs its own name. */
+  landmarkLabel?: string;
   autoFocus?: boolean;
   /** Show the "/" shortcut hint (desktop only). */
   showShortcut?: boolean;
@@ -24,7 +26,15 @@ interface Props {
  * JavaScript loads; once hydrated it navigates client-side.
  */
 export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function HeaderSearch(
-  { className, id = 'site-search', autoFocus, showShortcut, onSubmitted, onEscape },
+  {
+    className,
+    id = 'site-search',
+    landmarkLabel = 'Site',
+    autoFocus,
+    showShortcut,
+    onSubmitted,
+    onEscape,
+  },
   ref
 ) {
   const router = useRouter();
@@ -60,6 +70,7 @@ export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function Heade
   return (
     <form
       role="search"
+      aria-label={landmarkLabel}
       action="/search"
       onSubmit={(e) => {
         e.preventDefault();

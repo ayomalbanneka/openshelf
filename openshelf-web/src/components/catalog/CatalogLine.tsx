@@ -18,18 +18,28 @@ export function CatalogLine({
   className?: string;
 }) {
   const parts = catalogParts(resource, { size });
+  // relative: the sr-only labels are absolutely positioned, and without a
+  // containing block here they escape a truncated line and widen the page.
   return (
     <p
-      className={cn('font-mono text-xs uppercase tracking-[0.02em] text-ink-2 tabular', className)}
+      className={cn(
+        'relative font-mono text-xs uppercase tracking-[0.02em] text-ink-2 tabular',
+        className
+      )}
     >
       {parts.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && (
-            <span aria-hidden className="px-1 opacity-60">
-              ·
-            </span>
+            <>
+              <span aria-hidden className="px-1 opacity-60">
+                ·
+              </span>
+              {/* Lines may only break between parts, never inside "12 pp". A zero-width
+                  space rather than <wbr>, which Chromium honours even under nowrap. */}
+              {'\u200B'}
+            </>
           )}
-          <abbr title={p.label} className="no-underline">
+          <abbr title={p.label} className="no-underline whitespace-nowrap">
             <span aria-hidden>{p.text}</span>
             <span className="sr-only">{p.label}</span>
           </abbr>

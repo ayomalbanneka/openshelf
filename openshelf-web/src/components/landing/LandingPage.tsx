@@ -27,7 +27,7 @@ async function RecentUploads() {
           Recently added
         </h2>
         <div className="mt-6 flex flex-col gap-10">
-          {shelves.map(({ type, items }) => (
+          {shelves.map(({ type, items }, shelf) => (
             <div key={type}>
               <div className="mb-3 flex items-baseline justify-between gap-4">
                 <h3>
@@ -41,9 +41,14 @@ async function RecentUploads() {
                 </Link>
               </div>
               <ul className="no-scrollbar -mx-4 flex snap-x gap-4 overflow-x-auto scroll-px-4 px-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:overflow-visible sm:px-0 lg:grid-cols-6">
-                {items.map((r) => (
+                {items.map((r, i) => (
                   <li key={r.id} className="w-36 shrink-0 snap-start sm:w-auto">
-                    <ResourceTile resource={r} headingLevel={3} />
+                    <ResourceTile
+                      resource={r}
+                      headingLevel={3}
+                      // The first shelf's opening covers are the likely LCP on phones.
+                      priority={shelf === 0 && i < 2}
+                    />
                   </li>
                 ))}
               </ul>
@@ -96,7 +101,11 @@ export function LandingPage() {
               account to read.
             </p>
             <Suspense fallback={<div className="mt-6 h-14" />}>
-              <HeaderSearch id="hero-search" className="mt-6 h-14 text-base" />
+              <HeaderSearch
+                id="hero-search"
+                landmarkLabel="Library"
+                className="mt-6 h-14 text-base"
+              />
             </Suspense>
           </div>
           <div className="mt-6">

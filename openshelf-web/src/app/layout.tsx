@@ -8,7 +8,6 @@ import {
 } from 'next/font/google';
 import { ThemeProvider } from 'next-themes';
 import { ToasterClient } from '@/components/ui/ToasterClient';
-import { MotionProvider } from '@/components/providers/MotionProvider';
 import './globals.css';
 import 'goey-toast/styles.css';
 import { AuthBootstrap } from '@/components/auth/AuthBootstrap';
@@ -127,11 +126,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     >
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <MotionProvider>
-            <AuthBootstrap />
-            {children}
-            <ToasterClient />
-          </MotionProvider>
+          <AuthBootstrap />
+          {children}
+          <ToasterClient />
         </ThemeProvider>
       </body>
     </html>

@@ -78,7 +78,11 @@ export function ResourceRow(props: Props) {
         <CatalogLine resource={r} className="mt-1" />
         {children}
       </div>
-      <SaveButton resource={r} className="-mr-2 -mt-1 self-start" />
+      <SaveButton
+        // Only what the button needs crosses to the client, not the whole resource.
+        resource={{ id: r.id, slug: r.slug, title: r.title }}
+        className="-mr-2 -mt-1 self-start"
+      />
     </article>
   );
 }

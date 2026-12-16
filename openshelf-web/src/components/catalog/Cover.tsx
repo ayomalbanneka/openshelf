@@ -16,8 +16,12 @@ interface CoverProps {
   sizes: string;
   /** Above-the-fold covers (the resource page) load eagerly. */
   priority?: boolean;
-  /** sm: too small for text (under ~80 px), shows the type icon. Otherwise type scales with the cover's width. */
-  scale?: 'sm' | 'md' | 'lg';
+  /**
+   * sm: too small for text (under ~80 px), shows the type icon. Otherwise type
+   * scales with the cover's width. auto: icon or text, decided by a container
+   * query, for covers whose width changes with the breakpoint.
+   */
+  scale?: 'sm' | 'md' | 'lg' | 'auto';
   className?: string;
 }
 
@@ -56,27 +60,37 @@ export function Cover({ resource, sizes, priority, scale = 'md', className }: Co
           aria-hidden
           className="absolute inset-0 flex flex-col justify-between p-[9%] pl-[14%] text-paper"
         >
-          {scale === 'sm' ? (
+          {(scale === 'sm' || scale === 'auto') && (
             // Too small for a legible title: the type icon stands in for it.
-            <Icon className="mt-auto size-5 opacity-90" strokeWidth={1.75} />
-          ) : (
+            <Icon
+              className={cn('mt-auto size-5', scale === 'auto' && '@min-[6rem]:hidden')}
+              strokeWidth={1.75}
+            />
+          )}
+          {scale !== 'sm' && (
             <p
               lang={lang}
-              className="font-display font-semibold text-[11cqi] leading-[1.12] line-clamp-6 [overflow-wrap:break-word] hyphens-auto"
+              className={cn(
+                'font-display font-semibold text-[11cqi] leading-[1.12] line-clamp-6 [overflow-wrap:break-word] hyphens-auto',
+                scale === 'auto' && '@max-[6rem]:hidden'
+              )}
             >
               {resource.title}
             </p>
           )}
           {scale !== 'sm' && (
-            <div className="border-t border-paper/40 pt-[6%]">
+            <div
+              className={cn(
+                'border-t border-paper/40 pt-[6%]',
+                scale === 'auto' && '@max-[6rem]:hidden'
+              )}
+            >
               {resource.author && (
-                <p className="font-display italic truncate opacity-90 text-[7.5cqi]">
-                  {resource.author}
-                </p>
+                <p className="font-display italic truncate text-[7.5cqi]">{resource.author}</p>
               )}
               <p
                 className={cn(
-                  'font-mono uppercase tracking-wide opacity-80 truncate',
+                  'font-mono uppercase tracking-wide truncate',
                   scale === 'lg' ? 'text-xs mt-1' : 'text-[0.5625rem] mt-0.5'
                 )}
               >

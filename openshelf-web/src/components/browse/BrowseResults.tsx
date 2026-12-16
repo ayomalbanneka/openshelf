@@ -22,32 +22,15 @@ export function resolveView(view?: string): 'list' | 'grid' | 'auto' {
 }
 
 function Results({ items, view }: { items: CatalogResource[]; view: 'list' | 'grid' | 'auto' }) {
-  if (view !== 'auto') return <ResourceList resources={items} view={view} />;
-  // No choice made yet: a list on phones (easier to scan at 360 px), a grid from 640 px.
-  return (
-    <>
-      <ResourceList resources={items} view="list" className="sm:hidden" />
-      <ResourceList resources={items} view="grid" className="max-sm:hidden" />
-    </>
-  );
+  // auto (no choice made yet): a list on phones, easier to scan at 360 px, and a grid from 640 px.
+  return <ResourceList resources={items} view={view} headingLevel={2} />;
 }
 
 export function BrowseResultsSkeleton({ view }: { view: 'list' | 'grid' | 'auto' }) {
   return (
     <div className="mt-4">
       <div className="mb-4 h-11 w-full rounded-[2px] bg-sunken animate-pulse" />
-      {view === 'auto' ? (
-        <>
-          <div className="sm:hidden">
-            <ResourceListSkeleton />
-          </div>
-          <div className="max-sm:hidden">
-            <ResourceListSkeleton view="grid" count={10} />
-          </div>
-        </>
-      ) : (
-        <ResourceListSkeleton view={view} count={view === 'grid' ? 10 : 8} />
-      )}
+      <ResourceListSkeleton view={view} count={view === 'list' ? 8 : 10} />
     </div>
   );
 }

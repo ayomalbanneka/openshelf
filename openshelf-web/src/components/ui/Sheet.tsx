@@ -70,7 +70,8 @@ export function Sheet({
             <X className="size-5" aria-hidden />
           </IconButton>
         </div>
-        <div className="flex-1 overflow-y-auto overscroll-contain">{children}</div>
+        {/* Children mount only while open: nothing hidden ships in the HTML, and forms start fresh. */}
+        <div className="flex-1 overflow-y-auto overscroll-contain">{open ? children : null}</div>
         {footer && (
           <div className="border-t border-rule p-4 pb-[calc(1rem+env(safe-area-inset-bottom))]">
             {footer}

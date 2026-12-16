@@ -136,7 +136,12 @@ export default async function SearchPage({ searchParams }: Props) {
 
         {/* Phones and tablets: the top bar has no permanent search field. */}
         <Suspense>
-          <HeaderSearch id="page-search" autoFocus={!params.q} className="mt-4 h-12 lg:hidden" />
+          <HeaderSearch
+            id="page-search"
+            landmarkLabel="Refine"
+            autoFocus={!params.q}
+            className="mt-4 h-12 lg:hidden"
+          />
         </Suspense>
 
         <div className="mt-5 flex flex-col gap-3">
