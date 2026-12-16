@@ -1,12 +1,66 @@
-import type { Metadata } from 'next';
-import { Inter } from 'next/font/google';
+import type { Metadata, Viewport } from 'next';
+import {
+  Atkinson_Hyperlegible_Next,
+  IBM_Plex_Mono,
+  Newsreader,
+  Noto_Sans_Sinhala,
+  Noto_Sans_Tamil,
+} from 'next/font/google';
 import { ThemeProvider } from 'next-themes';
 import { ToasterClient } from '@/components/ui/ToasterClient';
+import { MotionProvider } from '@/components/providers/MotionProvider';
 import './globals.css';
 import 'goey-toast/styles.css';
 import { AuthBootstrap } from '@/components/auth/AuthBootstrap';
 
-const inter = Inter({ subsets: ['latin'] });
+// Interface and body text. Designed so I l 1 and O 0 stay distinct, which matters
+// for exam codes and ISBNs.
+const ui = Atkinson_Hyperlegible_Next({
+  subsets: ['latin'],
+  variable: '--font-ui',
+  display: 'swap',
+});
+
+// Headings and resource titles.
+const display = Newsreader({
+  subsets: ['latin'],
+  variable: '--font-newsreader',
+  display: 'swap',
+});
+
+// Catalogue lines, counts and file sizes. Not preloaded; it swaps in.
+const mono = IBM_Plex_Mono({
+  subsets: ['latin'],
+  weight: ['400', '500'],
+  variable: '--font-plex-mono',
+  display: 'swap',
+  preload: false,
+});
+
+// Only downloaded when Sinhala or Tamil characters appear (unicode-range).
+const sinhala = Noto_Sans_Sinhala({
+  subsets: ['sinhala'],
+  variable: '--font-sinhala',
+  display: 'swap',
+  preload: false,
+});
+const tamil = Noto_Sans_Tamil({
+  subsets: ['tamil'],
+  variable: '--font-tamil',
+  display: 'swap',
+  preload: false,
+});
+
+export const viewport: Viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+  interactiveWidget: 'resizes-content',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f7f6f2' },
+    { media: '(prefers-color-scheme: dark)', color: '#15181a' },
+  ],
+};
 
 const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://openshelf.app';
 
@@ -66,12 +120,18 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning>
-      <body className={inter.className}>
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${ui.variable} ${display.variable} ${mono.variable} ${sinhala.variable} ${tamil.variable}`}
+    >
+      <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <AuthBootstrap />
-          {children}
-          <ToasterClient />
+          <MotionProvider>
+            <AuthBootstrap />
+            {children}
+            <ToasterClient />
+          </MotionProvider>
         </ThemeProvider>
       </body>
     </html>
