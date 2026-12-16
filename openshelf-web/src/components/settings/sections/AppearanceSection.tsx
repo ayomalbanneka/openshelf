@@ -1,47 +1,67 @@
-// src/components/settings/sections/AppearanceSection.tsx
 'use client';
+import { useSyncExternalStore } from 'react';
 import { useTheme } from 'next-themes';
-import { useEffect, useState } from 'react';
-import { Sun, Moon, Monitor } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 const THEMES = [
-  { value: 'light', label: 'Light', icon: Sun },
-  { value: 'dark', label: 'Dark', icon: Moon },
-  { value: 'system', label: 'System', icon: Monitor },
+  {
+    value: 'system',
+    label: 'Match my device',
+    note: 'Light by day, dark at night if your device does that',
+    icon: Monitor,
+  },
+  { value: 'light', label: 'Light', note: 'Paper and ink', icon: Sun },
+  { value: 'dark', label: 'Dark', note: 'Easier in a dark room', icon: Moon },
 ] as const;
 
+const noop = () => () => {};
+
+/** A real radio group, so arrow keys move between the three choices. */
 export function AppearanceSection() {
   const { theme, setTheme } = useTheme();
-  const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
-  if (!mounted) return null;
+  // The theme is only known in the browser; render nothing selected on the server.
+  const mounted = useSyncExternalStore(
+    noop,
+    () => true,
+    () => false
+  );
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="grid grid-cols-3 gap-3">
-        {THEMES.map(({ value, label, icon: Icon }) => {
-          const active = theme === value;
+    <fieldset>
+      <legend className="sr-only">Theme</legend>
+      <div className="grid gap-3 sm:grid-cols-3">
+        {THEMES.map(({ value, label, note, icon: Icon }) => {
+          const checked = mounted && (theme ?? 'system') === value;
           return (
-            <button
+            <label
               key={value}
-              type="button"
-              onClick={() => setTheme(value)}
-              className="flex flex-col items-center gap-3 p-5 rounded-xl transition-all"
-              style={{
-                border: active ? '1.5px solid hsl(var(--primary))' : '1px solid hsl(var(--border))',
-                background: active ? 'hsl(var(--primary) / 0.06)' : 'hsl(var(--card))',
-                color: active ? 'hsl(var(--primary))' : 'hsl(var(--foreground))',
-              }}
+              className={cn(
+                'relative flex cursor-pointer flex-col gap-2 rounded-control border bg-surface p-4 transition-colors duration-100',
+                checked
+                  ? 'border-ink shadow-[inset_0_0_0_1px_var(--ink)]'
+                  : 'border-rule hover:border-ink'
+              )}
             >
-              <Icon size={22} />
-              <span className="text-sm font-medium">{label}</span>
-            </button>
+              <input
+                type="radio"
+                name="theme"
+                value={value}
+                checked={checked}
+                onChange={() => setTheme(value)}
+                className="peer sr-only"
+              />
+              <Icon className="size-5" aria-hidden />
+              <span className="font-semibold">{label}</span>
+              <span className="text-sm text-ink-2">{note}</span>
+              <span
+                aria-hidden
+                className="pointer-events-none absolute inset-0 rounded-control peer-focus-visible:shadow-[0_0_0_3px_var(--highlight)]"
+              />
+            </label>
           );
         })}
       </div>
-      <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-        System follows your device&apos;s appearance setting.
-      </p>
-    </div>
+    </fieldset>
   );
 }

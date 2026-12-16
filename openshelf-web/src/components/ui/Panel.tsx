@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { FormEventHandler, ReactNode } from 'react';
 import { cn } from '@/lib/utils';
 
 /**
@@ -17,6 +17,7 @@ export function Panel({
   headingLevel = 2,
   className,
   id,
+  onSubmit,
 }: {
   title?: ReactNode;
   description?: ReactNode;
@@ -28,11 +29,15 @@ export function Panel({
   headingLevel?: 2 | 3;
   className?: string;
   id?: string;
+  /** With as="form". */
+  onSubmit?: FormEventHandler<HTMLFormElement>;
 }) {
   const H = `h${headingLevel}` as const;
   return (
     <Tag
       id={id}
+      onSubmit={onSubmit as never}
+      noValidate={Tag === 'form' ? true : undefined}
       className={cn('rounded-control border border-rule bg-surface min-w-0', className)}
       aria-labelledby={title && id ? `${id}-title` : undefined}
     >

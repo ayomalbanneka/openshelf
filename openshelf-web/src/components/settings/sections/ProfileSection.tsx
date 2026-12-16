@@ -1,33 +1,45 @@
-// src/components/settings/sections/ProfileSection.tsx
 'use client';
-import { useState, useRef } from 'react';
+import { useRef, useState } from 'react';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
+import { z } from 'zod';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import { Trash2, CheckCircle, AlertTriangle } from 'lucide-react';
-import Image from 'next/image';
+import { getErrorMessage } from '@/lib/errors';
+import { Field, Input, Select, Textarea } from '@/components/ui/Field';
+import { Button } from '@/components/ui/Button';
+import { Alert } from '@/components/ui/Alert';
+import { Panel } from '@/components/ui/Panel';
+import { Spinner } from '@/components/ui/Spinner';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { Avatar } from '@/components/shell/Avatar';
 
-const profileSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  bio: z.string().max(300, 'Bio must be under 300 characters').optional(),
-  website: z.string().url('Enter a valid URL').or(z.literal('')).optional(),
+const BIO_MAX = 300;
+
+const schema = z.object({
+  name: z.string().trim().min(2, 'Enter your name (at least 2 characters)'),
+  bio: z.string().max(BIO_MAX, `Keep it under ${BIO_MAX} characters`).optional(),
+  website: z
+    .string()
+    .trim()
+    .url('Enter a full address, starting with https://')
+    .or(z.literal(''))
+    .optional(),
   country: z.string().optional(),
   preferredLanguage: z.string().optional(),
 });
-type ProfileData = z.infer<typeof profileSchema>;
+type ProfileData = z.infer<typeof schema>;
 
 const LANGUAGES = [
   { value: 'en', label: 'English' },
-  { value: 'si', label: 'Sinhala' },
-  { value: 'ta', label: 'Tamil' },
-  { value: 'fr', label: 'French' },
-  { value: 'de', label: 'German' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'zh', label: 'Chinese' },
-  { value: 'ar', label: 'Arabic' },
+  { value: 'si', label: 'සිංහල (Sinhala)' },
+  { value: 'ta', label: 'தமிழ் (Tamil)' },
+  { value: 'fr', label: 'Français (French)' },
+  { value: 'de', label: 'Deutsch (German)' },
+  { value: 'es', label: 'Español (Spanish)' },
+  { value: 'zh', label: '中文 (Chinese)' },
+  { value: 'ar', label: 'العربية (Arabic)' },
 ];
 
 const COUNTRIES = [
@@ -44,32 +56,23 @@ const COUNTRIES = [
   'Other',
 ];
 
-const ROLE_COLOURS: Record<string, { bg: string; text: string }> = {
-  ADMIN: { bg: '#fee2e2', text: '#991b1b' },
-  MODERATOR: { bg: '#fef3c7', text: '#92400e' },
-  USER: { bg: '#eff6ff', text: '#1e40af' },
-};
-
-const inputClass =
-  'w-full h-10 rounded-xl px-3 text-sm outline-none focus:ring-2 focus:ring-blue-500 transition-all';
-const inputStyle = {
-  border: '1px solid hsl(var(--border))',
-  backgroundColor: 'hsl(var(--background))',
-  color: 'hsl(var(--foreground))',
-};
+const ROLE_LABEL: Record<string, string> = { ADMIN: 'Admin', MODERATOR: 'Moderator' };
 
 export function ProfileSection() {
   const { user, setUser } = useAuthStore();
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const fileInput = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [preview, setPreview] = useState<string | null>(null);
+  const [photoError, setPhotoError] = useState('');
 
   const {
     register,
     handleSubmit,
-    formState: { errors, isDirty },
+    control,
+    reset,
+    setError,
+    formState: { errors, isDirty, isSubmitting },
   } = useForm<ProfileData>({
-    resolver: zodResolver(profileSchema),
+    resolver: zodResolver(schema),
     defaultValues: {
       name: user?.name || '',
       bio: user?.bio || '',
@@ -78,204 +81,171 @@ export function ProfileSection() {
       preferredLanguage: user?.preferredLanguage || 'en',
     },
   });
+  const bio = useWatch({ control, name: 'bio' }) ?? '';
+
+  if (!user) return null;
 
   const onSubmit = async (data: ProfileData) => {
     try {
       const updated = await api.users.updateProfile(data as Record<string, string>);
-      setUser({ ...user!, ...updated });
-      toast.success('Profile updated');
-    } catch (err: unknown) {
-      const message =
-        typeof err === 'object' && err !== null && 'response' in err
-          ? ((err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-            'Failed to update profile')
-          : 'Failed to update profile';
-      toast.error(message);
+      setUser({ ...user, ...updated });
+      reset(data);
+      toast.success('Profile saved');
+    } catch (err) {
+      setError('root', { message: getErrorMessage(err, "Your changes weren't saved. Try again.") });
     }
   };
 
-  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const onPhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (file.size > 5 * 1024 * 1024) {
-      toast.error('Avatar must be under 5 MB');
+      setPhotoError('That photo is over 5 MB. Pick a smaller one.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => setPreview(reader.result as string);
-    reader.readAsDataURL(file);
+    setPhotoError('');
     setUploading(true);
     try {
       const updated = await api.users.uploadAvatar(file);
-      setUser({ ...user!, avatarUrl: updated.avatarUrl });
-      toast.success('Avatar updated');
-    } catch {
-      toast.error('Failed to upload avatar');
-      setPreview(null);
+      setUser({ ...user, avatarUrl: updated.avatarUrl });
+    } catch (err) {
+      setPhotoError(getErrorMessage(err, "The photo didn't upload. Try again."));
     } finally {
       setUploading(false);
     }
   };
 
-  const handleRemoveAvatar = async () => {
+  const removePhoto = async () => {
+    setPhotoError('');
     try {
       const updated = await api.users.updateProfile({ avatarUrl: '' });
-      setUser({ ...user!, avatarUrl: updated.avatarUrl });
-      setPreview(null);
-      toast.success('Profile photo removed');
-    } catch {
-      toast.error('Failed to remove photo');
+      setUser({ ...user, avatarUrl: updated.avatarUrl });
+    } catch (err) {
+      setPhotoError(getErrorMessage(err, "The photo wasn't removed. Try again."));
     }
   };
 
-  if (!user) return null;
-  const roleColour = ROLE_COLOURS[user.role] || ROLE_COLOURS.USER;
-  const displayAvatar = preview || user.avatarUrl;
-
   return (
-    <div className="flex flex-col gap-8">
-      {/* Account info banner */}
-      <div
-        className="flex items-center justify-between p-4 rounded-xl"
-        style={{ border: '1px solid hsl(var(--border))', background: 'hsl(var(--muted) / 0.4)' }}
-      >
-        <div className="flex items-center gap-2">
-          {user.isEmailVerified ? (
-            <CheckCircle size={15} style={{ color: 'hsl(142 71% 45%)' }} />
-          ) : (
-            <AlertTriangle size={15} style={{ color: 'hsl(38 92% 50%)' }} />
+    <div className="flex flex-col gap-6">
+      <Panel title="Account" headingLevel={3}>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-[8rem_1fr]">
+          <dt className="text-ink-2">Email</dt>
+          <dd className="flex flex-wrap items-center gap-2 break-all">
+            {user.email}
+            <StatusPill tone={user.isEmailVerified ? 'success' : 'warning'}>
+              {user.isEmailVerified ? 'Confirmed' : 'Not confirmed'}
+            </StatusPill>
+          </dd>
+          {ROLE_LABEL[user.role] && (
+            <>
+              <dt className="text-ink-2">Role</dt>
+              <dd>{ROLE_LABEL[user.role]}</dd>
+            </>
           )}
-          <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            {user.isEmailVerified ? 'Email verified' : 'Email not verified'} · {user.email}
-          </p>
-        </div>
-        <span
-          className="text-xs font-semibold px-3 py-1 rounded-full"
-          style={{ background: roleColour.bg, color: roleColour.text }}
-        >
-          {user.role}
-        </span>
-      </div>
+        </dl>
+      </Panel>
 
-      {/* Avatar */}
-      <div>
-        <p className="text-sm font-semibold mb-4">Profile photo</p>
-        <div className="flex items-center gap-5">
-          <div
-            className="h-20 w-20 rounded-2xl flex items-center justify-center text-2xl font-bold text-white shrink-0 overflow-hidden"
-            style={{ background: '#2563eb' }}
-          >
-            {displayAvatar ? (
-              <Image
-                src={displayAvatar}
-                alt="Avatar"
-                width={80}
-                height={80}
-                className="h-20 w-20 object-cover"
-              />
-            ) : (
-              user.name.charAt(0).toUpperCase()
-            )}
-          </div>
+      <Panel title="Photo" headingLevel={3}>
+        <div className="flex flex-wrap items-center gap-5">
+          <Avatar name={user.name} src={user.avatarUrl} className="size-20 text-3xl" />
           <div className="flex flex-col gap-2">
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploading}
-              className="px-4 py-2 rounded-lg text-sm font-medium transition-colors disabled:opacity-50"
-              style={{ border: '1px solid hsl(var(--border))', color: 'hsl(var(--foreground))' }}
-            >
-              {uploading ? 'Uploading…' : 'Change photo'}
-            </button>
-            <button
-              type="button"
-              onClick={handleRemoveAvatar}
-              className="px-4 py-2 rounded-lg text-sm font-medium transition-colors inline-flex items-center gap-2"
-              style={{
-                border: '1px solid hsl(var(--border))',
-                color: 'hsl(var(--muted-foreground))',
-              }}
-            >
-              <Trash2 size={14} /> Remove
-            </button>
-            <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-              JPG, PNG or WebP · Max 5 MB
-            </p>
+            <div className="flex flex-wrap gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => fileInput.current?.click()}
+                disabled={uploading}
+              >
+                {uploading && <Spinner />}
+                {uploading ? 'Uploading…' : user.avatarUrl ? 'Change photo' : 'Add a photo'}
+              </Button>
+              {user.avatarUrl && (
+                <Button variant="ghost" size="sm" onClick={removePhoto}>
+                  Remove
+                </Button>
+              )}
+            </div>
+            <p className="text-xs text-ink-2">JPG, PNG or WebP, up to 5 MB.</p>
             <input
-              ref={fileInputRef}
+              ref={fileInput}
               type="file"
               accept="image/jpeg,image/png,image/webp"
-              onChange={handleAvatarChange}
-              className="hidden"
+              onChange={onPhoto}
+              className="sr-only"
+              tabIndex={-1}
+              aria-hidden
             />
           </div>
         </div>
-      </div>
+        {photoError && (
+          <Alert tone="error" className="mt-4">
+            {photoError}
+          </Alert>
+        )}
+      </Panel>
 
-      {/* Profile form */}
-      <form onSubmit={handleSubmit(onSubmit)} className="flex flex-col gap-4">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium">
-            Full name <span className="text-red-500">*</span>
-          </label>
-          <input {...register('name')} className={inputClass} style={inputStyle} />
-          {errors.name && <p className="text-xs text-red-500">{errors.name.message}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium">Bio</label>
-          <textarea
-            {...register('bio')}
-            rows={3}
-            placeholder="Tell others a bit about yourself…"
-            className="w-full rounded-xl px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500 transition-all"
-            style={inputStyle}
-          />
-          {errors.bio && <p className="text-xs text-red-500">{errors.bio.message}</p>}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <label className="text-sm font-medium">Website</label>
-          <input
-            {...register('website')}
-            type="url"
-            placeholder="https://yourwebsite.com"
-            className={inputClass}
-            style={inputStyle}
-          />
-          {errors.website && <p className="text-xs text-red-500">{errors.website.message}</p>}
-        </div>
-        <div className="grid grid-cols-2 gap-4">
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Country</label>
-            <select {...register('country')} className={inputClass} style={inputStyle}>
-              <option value="">Select country</option>
-              {COUNTRIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label className="text-sm font-medium">Preferred language</label>
-            <select {...register('preferredLanguage')} className={inputClass} style={inputStyle}>
-              {LANGUAGES.map((l) => (
-                <option key={l.value} value={l.value}>
-                  {l.label}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
-        <div className="flex justify-end pt-2">
-          <button
-            type="submit"
-            disabled={!isDirty}
-            className="px-6 py-2.5 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
+      <Panel
+        as="form"
+        onSubmit={handleSubmit(onSubmit)}
+        title="About you"
+        headingLevel={3}
+        footer={
+          <>
+            {isDirty && <span className="mr-auto text-sm text-ink-2">Unsaved changes</span>}
+            <Button type="submit" disabled={!isDirty || isSubmitting}>
+              {isSubmitting && <Spinner />}
+              Save changes
+            </Button>
+          </>
+        }
+      >
+        <div className="flex flex-col gap-5">
+          {errors.root && <Alert tone="error">{errors.root.message}</Alert>}
+          <Field label="Name" id="name" error={errors.name?.message}>
+            <Input autoComplete="name" {...register('name')} />
+          </Field>
+          <Field
+            label="Bio"
+            id="bio"
+            optional
+            hint={`${bio.length} of ${BIO_MAX} characters`}
+            error={errors.bio?.message}
           >
-            Save changes
-          </button>
+            <Textarea rows={3} {...register('bio')} />
+          </Field>
+          <Field label="Website" id="website" optional error={errors.website?.message}>
+            <Input
+              type="url"
+              inputMode="url"
+              autoComplete="url"
+              placeholder="https://"
+              {...register('website')}
+            />
+          </Field>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field label="Country" id="country" optional>
+              <Select autoComplete="country-name" {...register('country')}>
+                <option value="">Not set</option>
+                {COUNTRIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Language you read most" id="preferredLanguage" optional>
+              <Select {...register('preferredLanguage')}>
+                {LANGUAGES.map((l) => (
+                  <option key={l.value} value={l.value}>
+                    {l.label}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          </div>
         </div>
-      </form>
+      </Panel>
     </div>
   );
 }
