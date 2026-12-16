@@ -69,7 +69,7 @@ export function ResourceTile(props: Props) {
         </div>
         <SaveButton resource={r} className="-mr-2.5 -mt-2" />
       </div>
-      <CatalogLine resource={r} size={false} className="-mt-1" />
+      <CatalogLine resource={r} size={false} className="-mt-1 truncate" />
     </article>
   );
 }
