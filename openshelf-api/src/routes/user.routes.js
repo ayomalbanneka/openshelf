@@ -11,6 +11,10 @@ const router = Router();
 // Contributor stats — authenticated, own stats only
 router.get('/me/stats', authenticate, controller.getMyStats);
 
+// IDs of every resource the signed-in user has bookmarked. The web app loads
+// this once per session so cards don't each ask for their own bookmark state.
+router.get('/me/bookmark-ids', authenticate, controller.getMyBookmarkIds);
+
 // Public
 router.get('/:id', controller.getProfile);
 router.get('/:id/followers', controller.getFollowers);

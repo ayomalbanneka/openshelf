@@ -267,6 +267,21 @@ const getUploads = async (req, res, next) => {
   }
 };
 
+// IDs of every resource the current user has bookmarked. One request per
+// session replaces one bookmark-status request per resource card.
+const getMyBookmarkIds = async (req, res, next) => {
+  try {
+    const rows = await prisma.bookmark.findMany({
+      where: { userId: req.user.id },
+      select: { resourceId: true },
+    });
+    res.set('Cache-Control', 'private, no-store');
+    res.json({ ids: rows.map((r) => r.resourceId) });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const getMyStats = async (req, res, next) => {
   try {
     const userId = req.user.id;
@@ -388,5 +403,6 @@ export {
   getFollowing,
   getUploads,
   getMyStats,
+  getMyBookmarkIds,
   updateNotificationPrefs,
 };
