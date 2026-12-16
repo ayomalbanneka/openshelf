@@ -207,7 +207,7 @@ export function ContributorDashboard() {
         />
       </div>
 
-      <section aria-labelledby="recent-title" className="mt-10">
+      <section className="mt-10">
         <div className="mb-3 flex items-baseline justify-between gap-4">
           <h2 id="recent-title" className="font-display text-2xl font-semibold">
             Recent uploads
@@ -222,7 +222,7 @@ export function ContributorDashboard() {
       </section>
 
       {topResources.length > 0 && (
-        <section aria-labelledby="top-title" className="mt-10">
+        <section className="mt-10">
           <h2 id="top-title" className="mb-3 font-display text-2xl font-semibold">
             Most downloaded
           </h2>
