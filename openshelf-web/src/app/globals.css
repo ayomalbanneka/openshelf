@@ -303,56 +303,51 @@ mark.search-highlight {
   font-style: normal;
 }
 
-/* Bookmark ribbon: drops in from the top when a resource is saved. */
-@keyframes ribbon-drop {
-  from {
-    transform: scaleY(0);
-  }
-  to {
-    transform: scaleY(1);
-  }
-}
+/* Motion: only transform and opacity, one thing at a time. */
+@theme {
+  --animate-fade: fade-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-sheet: sheet-up 280ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-ribbon: ribbon-drop 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  --animate-pop: modal-pop 200ms ease-out;
 
-@keyframes fade-in {
-  from {
-    opacity: 0;
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
-  to {
-    opacity: 1;
-  }
-}
 
-@keyframes sheet-up {
-  from {
-    transform: translateY(100%);
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
   }
-  to {
-    transform: translateY(0);
+
+  /* Bookmark ribbon: drops in from the top when a resource is saved. */
+  @keyframes ribbon-drop {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
   }
-}
 
-@keyframes modal-pop {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.98);
+  @keyframes modal-pop {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.animate-ribbon {
-  transform-origin: top;
-  animation: ribbon-drop 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
-}
-
-.animate-fade {
-  animation: fade-in 120ms var(--ease-in-ui);
-}
-
-.animate-sheet {
-  animation: sheet-up var(--dur-sheet) var(--ease-in-ui);
 }
 
 .modal-overlay {
@@ -376,6 +371,8 @@ mark.search-highlight {
 
   .animate-ribbon,
   .animate-sheet,
+  .animate-pop,
+  dialog[open],
   .modal-panel {
     animation-name: fade-in !important;
   }

@@ -5,10 +5,15 @@ import type { NextConfig } from 'next';
 // `**` pattern would let anyone use this server as an image proxy.
 const storageUrl = new URL(process.env.NEXT_PUBLIC_STORAGE_URL || 'http://localhost:9000/openshelf');
 
+// Local MinIO lives on localhost, which the image optimiser refuses by default.
+// Allow it only when storage itself is local.
+const storageIsLocal = ['localhost', '127.0.0.1', '::1', 'minio'].includes(storageUrl.hostname);
+
 const nextConfig: NextConfig = {
   reactCompiler: true,
   images: {
     formats: ['image/avif', 'image/webp'],
+    dangerouslyAllowLocalIP: storageIsLocal,
     remotePatterns: [
       {
         protocol: storageUrl.protocol.replace(':', '') as 'http' | 'https',

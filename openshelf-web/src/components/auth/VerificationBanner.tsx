@@ -30,36 +30,33 @@ export function VerificationBanner() {
   };
 
   return (
-    <div
-      className="w-full px-4 py-2.5 flex items-center justify-between gap-4 text-sm"
-      style={{
-        backgroundColor: '#fffbeb',
-        borderBottom: '1px solid #fcd34d',
-      }}
-    >
-      <div className="flex items-center gap-2">
-        <AlertTriangle className="w-4 h-4 text-amber-700" />
-        <p className="text-amber-800">Please verify your email address to unlock all features.</p>
-      </div>
-
-      <div className="flex items-center gap-3 shrink-0">
-        <Link href="/verify-email" className="text-xs font-medium text-amber-900 hover:underline">
-          Enter code
-        </Link>
-        <button
-          onClick={handleResend}
-          disabled={sending || sent}
-          className="text-xs font-medium text-amber-900 hover:underline disabled:opacity-50"
-        >
-          {sending ? 'Sending…' : sent ? 'Sent!' : 'Resend code'}
-        </button>
-        <button
-          onClick={() => setDismissed(true)}
-          className="text-amber-600 hover:text-amber-800 transition-colors"
-          aria-label="Dismiss"
-        >
-          <X className="w-3.5 h-3.5" />
-        </button>
+    <div role="status" className="border-b border-rule bg-sunken">
+      <div className="mx-auto flex max-w-[80rem] flex-wrap items-center gap-x-4 gap-y-1 border-l-4 border-highlight px-4 py-2 sm:px-6 lg:px-8">
+        <p className="flex flex-1 items-center gap-2 text-sm">
+          <AlertTriangle className="size-4 shrink-0 text-type-exam" aria-hidden />
+          Verify your email to save resources, review and comment.
+        </p>
+        <div className="flex items-center gap-1">
+          <Link href="/verify-email" className="prose-link px-2 py-2 text-sm font-semibold">
+            Enter code
+          </Link>
+          <button
+            type="button"
+            onClick={handleResend}
+            disabled={sending || sent}
+            className="px-2 py-2 text-sm font-semibold underline underline-offset-3 disabled:opacity-50"
+          >
+            {sending ? 'Sending…' : sent ? 'Sent' : 'Resend code'}
+          </button>
+          <button
+            type="button"
+            onClick={() => setDismissed(true)}
+            className="inline-flex size-11 pointer-fine:size-9 items-center justify-center rounded-control text-ink-2 hover:bg-paper"
+            aria-label="Dismiss"
+          >
+            <X className="size-4" aria-hidden />
+          </button>
+        </div>
       </div>
     </div>
   );
