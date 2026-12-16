@@ -1,214 +1,136 @@
 'use client';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useAuthStore } from '@/store/auth.store';
-import {
-  LayoutDashboard,
-  Hourglass,
-  Users,
-  UsersRound,
-  BookOpen,
-  Activity,
-  Newspaper,
-  Library,
-  Tags,
-  FolderOpen,
-  Users2,
-  LogOut,
-  ScrollText,
-  ShieldAlert,
-  type LucideIcon,
-} from 'lucide-react';
+import { cn } from '@/lib/utils';
 
-type NavItem = { href: string; label: string; icon: LucideIcon; badge?: 'pending' | 'quarantine' };
-type NavSection = { section: string; items: NavItem[] };
+type Badge = 'pending' | 'quarantine' | 'reports';
+type Item = { href: string; label: string; badge?: Badge; adminOnly?: boolean };
+type Section = { title: string; items: Item[] };
 
-const ADMIN_LINKS: NavSection[] = [
+const SECTIONS: Section[] = [
+  { title: 'Overview', items: [{ href: '/admin', label: 'Dashboard' }] },
   {
-    section: 'Overview',
-    items: [{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard }],
-  },
-  {
-    section: 'Content',
+    title: 'Review',
     items: [
-      { href: '/admin/pending', label: 'Pending', icon: Hourglass, badge: 'pending' },
-      { href: '/admin/quarantine', label: 'Quarantine', icon: ShieldAlert, badge: 'quarantine' },
-      { href: '/admin/monitoring', label: 'Monitoring', icon: Activity },
-      { href: '/admin/resources', label: 'Resources', icon: Library },
-      { href: '/admin/categories', label: 'Categories', icon: FolderOpen },
-      { href: '/admin/tags', label: 'Tags', icon: Tags },
+      { href: '/admin/pending', label: 'Pending', badge: 'pending' },
+      { href: '/admin/quarantine', label: 'Quarantine', badge: 'quarantine' },
+      { href: '/admin/reports', label: 'Reports' },
     ],
   },
   {
-    section: 'Community',
+    title: 'Catalogue',
     items: [
-      { href: '/admin/clubs', label: 'Clubs', icon: Users2 },
-      { href: '/admin/reports', label: 'Reports', icon: Newspaper },
+      { href: '/admin/resources', label: 'Resources', adminOnly: true },
+      { href: '/admin/categories', label: 'Categories', adminOnly: true },
+      { href: '/admin/tags', label: 'Tags', adminOnly: true },
+      { href: '/admin/clubs', label: 'Clubs', adminOnly: true },
     ],
   },
   {
-    section: 'Access',
+    title: 'People',
     items: [
-      { href: '/admin/users', label: 'Users', icon: Users },
-      { href: '/admin/staff', label: 'Staff', icon: UsersRound },
-      { href: '/admin/audit', label: 'Audit Log', icon: ScrollText },
+      { href: '/admin/users', label: 'Users', adminOnly: true },
+      { href: '/admin/staff', label: 'Staff', adminOnly: true },
+      { href: '/admin/audit', label: 'Audit log', adminOnly: true },
     ],
   },
+  { title: 'System', items: [{ href: '/admin/monitoring', label: 'Monitoring', adminOnly: true }] },
 ];
 
-const MOD_LINKS: NavSection[] = [
-  {
-    section: 'Overview',
-    items: [{ href: '/admin', label: 'Dashboard', icon: LayoutDashboard }],
-  },
-  {
-    section: 'Content',
-    items: [
-      { href: '/admin/pending', label: 'Pending', icon: Hourglass, badge: 'pending' },
-      { href: '/admin/quarantine', label: 'Quarantine', icon: ShieldAlert, badge: 'quarantine' },
-    ],
-  },
-];
+export function adminSections(isAdmin: boolean) {
+  return SECTIONS.map((s) => ({
+    ...s,
+    items: s.items.filter((i) => isAdmin || !i.adminOnly),
+  })).filter((s) => s.items.length > 0);
+}
 
-export function AdminSidebar({
-  pendingCount = 0,
-  quarantineCount = 0,
-}: {
-  pendingCount?: number;
-  quarantineCount?: number;
-}) {
-  const pathname = usePathname();
-  const { user, logout } = useAuthStore();
-  const isAdmin = user?.role === 'ADMIN';
-  const links = isAdmin ? ADMIN_LINKS : MOD_LINKS;
-
+function isActive(pathname: string, href: string) {
   return (
-    <aside
-      className="flex flex-col h-full rounded-2xl overflow-hidden"
-      style={{
-        background: 'var(--admin-sidebar-bg)',
-        minHeight: '100vh',
-        color: 'var(--admin-sidebar-text)',
-        boxShadow: 'var(--admin-shadow)',
-      }}
-    >
-      {/* Logo */}
-      <div className="px-5 py-6" style={{ borderBottom: '1px solid var(--admin-sidebar-divider)' }}>
-        <div className="flex items-center gap-3">
-          <div
-            className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-            style={{ background: 'var(--admin-sidebar-accent)' }}
-          >
-            <BookOpen className="w-4 h-4" style={{ color: 'white' }} />
-          </div>
-          <div>
-            <p
-              className="text-sm font-bold leading-tight"
-              style={{ color: 'var(--admin-sidebar-text)' }}
-            >
-              OpenShelf
-            </p>
-            <p
-              className="text-[10px] font-medium uppercase tracking-wider"
-              style={{ color: 'var(--admin-sidebar-muted)' }}
-            >
-              {isAdmin ? 'Admin Panel' : 'Moderator Panel'}
-            </p>
-          </div>
-        </div>
-      </div>
+    pathname === href || (href !== '/admin' && pathname.startsWith(href + '/')) || pathname === href
+  );
+}
 
-      {/* Nav */}
-      <nav className="flex-1 px-3 py-4 overflow-y-auto flex flex-col gap-5">
-        {links.map(({ section, items }) => (
-          <div key={section}>
-            <p
-              className="text-[10px] font-bold uppercase tracking-widest px-2 mb-1.5"
-              style={{ color: 'var(--admin-sidebar-muted)' }}
-            >
-              {section}
-            </p>
-            <div className="flex flex-col gap-0.5">
-              {items.map(({ href, label, icon: Icon, badge }) => {
-                const active =
-                  pathname === href || (href !== '/admin' && pathname.startsWith(href));
+export type Counts = Partial<Record<Badge, number>>;
 
-                const badgeCount =
-                  badge === 'pending' ? pendingCount : badge === 'quarantine' ? quarantineCount : 0;
-                const showBadge = badgeCount > 0;
-                const isQuarantine = badge === 'quarantine';
+function Count({ n, label }: { n?: number; label: string }) {
+  if (!n) return null;
+  return (
+    <span className="ml-auto rounded-full bg-highlight px-1.5 font-mono text-xs font-semibold text-[#15181a] tabular">
+      {n}
+      <span className="sr-only"> {label}</span>
+    </span>
+  );
+}
 
-                return (
+/** Left column from 1024 px. */
+export function AdminSidebar({ isAdmin, counts }: { isAdmin: boolean; counts: Counts }) {
+  const pathname = usePathname();
+  return (
+    <nav aria-label="Admin" className="flex flex-col gap-5 text-sm">
+      {adminSections(isAdmin).map((s) => (
+        <div key={s.title}>
+          <p className="mb-1 px-3 font-mono text-xs uppercase tracking-[0.06em] text-ink-2">
+            {s.title}
+          </p>
+          <ul>
+            {s.items.map((i) => {
+              const active = isActive(pathname, i.href);
+              return (
+                <li key={i.href}>
                   <Link
-                    key={href}
-                    href={href}
-                    className="flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all"
-                    style={
+                    href={i.href}
+                    aria-current={active ? 'page' : undefined}
+                    className={cn(
+                      'flex min-h-9 items-center gap-2 rounded-control px-3 transition-colors duration-100',
                       active
-                        ? {
-                            background: 'var(--admin-sidebar-active)',
-                            color: 'var(--admin-sidebar-text)',
-                            borderLeft: '3px solid var(--admin-sidebar-active-border)',
-                          }
-                        : {
-                            color: 'var(--admin-sidebar-muted)',
-                            paddingLeft: '15px',
-                          }
-                    }
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span className="flex-1">{label}</span>
-                    {showBadge && (
-                      <span
-                        className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                        style={{
-                          backgroundColor: isQuarantine
-                            ? 'hsl(38 92% 50% / 0.15)'
-                            : 'var(--admin-badge-bg)',
-                          color: isQuarantine ? 'hsl(38 92% 35%)' : 'var(--admin-badge-text)',
-                        }}
-                      >
-                        {badgeCount}
-                      </span>
+                        ? 'bg-sunken font-semibold text-ink shadow-[inset_3px_0_0_var(--ink)]'
+                        : 'text-ink-2 hover:bg-sunken/60 hover:text-ink'
                     )}
+                  >
+                    {i.label}
+                    {i.badge && <Count n={counts[i.badge]} label="waiting" />}
                   </Link>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-      </nav>
-
-      {/* User + logout */}
-      <div className="px-3 py-4" style={{ borderTop: '1px solid var(--admin-sidebar-divider)' }}>
-        <div className="flex items-center gap-3 px-2 mb-3">
-          <div
-            className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0"
-            style={{ background: 'var(--admin-sidebar-accent)' }}
-          >
-            {user?.name?.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p
-              className="text-sm font-medium truncate"
-              style={{ color: 'var(--admin-sidebar-text)' }}
-            >
-              {user?.name}
-            </p>
-            <p className="text-[10px]" style={{ color: 'var(--admin-sidebar-muted)' }}>
-              {user?.role}
-            </p>
-          </div>
+                </li>
+              );
+            })}
+          </ul>
         </div>
-        <button
-          onClick={logout}
-          className="flex items-center gap-2 w-full px-3 py-2 rounded-xl text-sm transition-all"
-          style={{ color: 'var(--admin-sidebar-muted)' }}
-        >
-          <LogOut className="w-4 h-4" />
-          Sign out
-        </button>
-      </div>
-    </aside>
+      ))}
+    </nav>
+  );
+}
+
+/** A scrolling row of the same links below 1024 px. */
+export function AdminTabs({ isAdmin, counts }: { isAdmin: boolean; counts: Counts }) {
+  const pathname = usePathname();
+  const items = adminSections(isAdmin).flatMap((s) => s.items);
+  return (
+    <nav
+      aria-label="Admin"
+      className="no-scrollbar -mx-4 overflow-x-auto border-b border-rule px-4 sm:-mx-6 sm:px-6"
+    >
+      <ul className="flex gap-1">
+        {items.map((i) => {
+          const active = isActive(pathname, i.href);
+          return (
+            <li key={i.href} className="shrink-0">
+              <Link
+                href={i.href}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'flex min-h-11 items-center gap-1.5 border-b-[3px] px-2.5 text-sm whitespace-nowrap',
+                  active
+                    ? 'border-ink font-semibold text-ink'
+                    : 'border-transparent text-ink-2 hover:text-ink'
+                )}
+              >
+                {i.label}
+                {i.badge && <Count n={counts[i.badge]} label="waiting" />}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
   );
 }

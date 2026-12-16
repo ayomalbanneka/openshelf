@@ -301,6 +301,8 @@ ALERT_RECIPIENT_EMAILS=admin@yourdomain.com
 NEXT_PUBLIC_API_URL=http://localhost:4000/api
 NEXT_PUBLIC_APP_NAME=OpenShelf
 NEXT_PUBLIC_APP_URL=http://localhost:3000
+# Must match STORAGE_PUBLIC_URL in the API; next/image only loads covers from here
+NEXT_PUBLIC_STORAGE_URL=http://localhost:9000/openshelf
 ```
 
 ---

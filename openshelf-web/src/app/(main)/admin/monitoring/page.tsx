@@ -1,9 +1,14 @@
 'use client';
-
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { http } from '@/lib/api';
-import { toast } from '@/lib/toast';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Stat } from '@/components/ui/Stat';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Field, Select } from '@/components/ui/Field';
+import { StatusPill, type StatusTone } from '@/components/ui/StatusPill';
+import { Table, THead, Th, Tr, Td } from '@/components/ui/Table';
 
 type AlertSeverity = 'critical' | 'warning';
 
@@ -61,14 +66,6 @@ interface Metrics {
   };
 }
 
-interface TrendPoint {
-  time: string;
-  rpm: number;
-  p95: number;
-  errorRate: number;
-  memoryPct: number;
-}
-
 interface StorageSnapshot {
   capturedAt: string;
   rpm: number;
@@ -119,131 +116,130 @@ interface AuditEntry {
   createdAt: string;
 }
 
-const cardStyle = {
-  backgroundColor: 'var(--admin-surface)',
-  border: '1px solid var(--admin-border)',
-  boxShadow: 'var(--admin-card-shadow)',
+const SERVICE_TONE: Record<string, StatusTone> = {
+  healthy: 'success',
+  degraded: 'warning',
+  down: 'error',
 };
 
-function valueColour(status: 'good' | 'warn' | 'bad' = 'good') {
-  if (status === 'bad') return 'var(--admin-danger)';
-  if (status === 'warn') return 'var(--admin-warn)';
-  return 'var(--admin-success)';
-}
+type Level = 'good' | 'warn' | 'bad';
+const LEVEL_WORD: Record<Level, string> = { good: '', warn: 'Watch', bad: 'Problem' };
 
-function MiniTrend({ values, colour }: { values: number[]; colour: string }) {
-  if (values.length === 0) {
-    return (
-      <p className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-        No trend data yet
-      </p>
-    );
-  }
-
-  const max = Math.max(...values, 1);
-  return (
-    <div className="h-14 flex items-end gap-1">
-      {values.map((v, i) => {
-        const pct = Math.max(6, Math.round((v / max) * 100));
-        return (
-          <span
-            key={`${i}-${v}`}
-            className="flex-1 rounded-sm"
-            style={{
-              height: `${pct}%`,
-              backgroundColor: colour,
-              opacity: 0.35 + (i / values.length) * 0.65,
-            }}
-          />
-        );
-      })}
-    </div>
-  );
-}
-
-function StatCard({
+/** One series, so no legend. Latest value is printed; the line shows the shape. */
+function Spark({
   label,
-  value,
-  sub,
-  state,
+  unit,
+  values,
+  times,
 }: {
   label: string;
-  value: string | number;
-  sub?: string;
-  state?: 'good' | 'warn' | 'bad';
+  unit: string;
+  values: number[];
+  times: string[];
 }) {
+  const w = 240;
+  const h = 48;
+  const max = Math.max(...values, 1);
+  const min = Math.min(...values, 0);
+  const span = max - min || 1;
+  const pts = values.map(
+    (v, i) => `${(i / Math.max(1, values.length - 1)) * w},${h - 2 - ((v - min) / span) * (h - 4)}`
+  );
+  const last = values.at(-1);
   return (
-    <div className="p-4 rounded-2xl flex flex-col gap-1.5" style={cardStyle}>
-      <p
-        className="text-xs font-semibold uppercase tracking-wider"
-        style={{ color: 'var(--admin-muted)' }}
-      >
-        {label}
-      </p>
-      <p className="text-2xl font-bold" style={{ color: valueColour(state) }}>
-        {value}
-      </p>
-      {sub && (
-        <p className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-          {sub}
-        </p>
+    <figure className="min-w-0">
+      <figcaption className="flex items-baseline justify-between gap-2 text-sm">
+        <span className="text-ink-2">{label}</span>
+        <span className="font-mono tabular">
+          {last ?? '—'}
+          {last !== undefined && unit}
+        </span>
+      </figcaption>
+      {values.length > 1 ? (
+        <svg
+          viewBox={`0 0 ${w} ${h}`}
+          className="mt-1 h-12 w-full overflow-visible"
+          preserveAspectRatio="none"
+          aria-hidden
+        >
+          <polyline
+            points={pts.join(' ')}
+            fill="none"
+            stroke="var(--ink)"
+            strokeWidth="2"
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+          />
+        </svg>
+      ) : (
+        <p className="mt-1 h-12 text-xs text-ink-2">Not enough history yet.</p>
       )}
-    </div>
+      <details className="text-xs">
+        <summary className="cursor-pointer text-ink-2 underline underline-offset-2">Table</summary>
+        <table className="mt-1 w-full font-mono">
+          <tbody>
+            {values.map((v, i) => (
+              <tr key={i} className="border-b border-rule">
+                <th scope="row" className="py-0.5 text-left font-normal text-ink-2">
+                  {times[i]}
+                </th>
+                <td className="text-right tabular">
+                  {v}
+                  {unit}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </details>
+    </figure>
   );
 }
 
-function StatusBadge({ status }: { status: string }) {
-  const healthy = status === 'healthy';
-  const degraded = status === 'degraded' || status === 'warning';
-  const colour = healthy
-    ? 'var(--admin-success)'
-    : degraded
-      ? 'var(--admin-warn)'
-      : 'var(--admin-danger)';
+/** Labelled bars: the label and number carry the data. */
+function Bars({
+  rows,
+  total,
+}: {
+  rows: { label: string; value: number; shown?: string }[];
+  total: number;
+}) {
+  if (!rows.length) return <p className="text-sm text-ink-2">Nothing recorded yet.</p>;
   return (
-    <span
-      className="text-xs font-semibold px-2.5 py-1 rounded-full"
-      style={{
-        backgroundColor: `color-mix(in srgb, ${colour} 14%, transparent)`,
-        color: colour,
-      }}
-    >
-      {status}
-    </span>
-  );
-}
-
-function AlertChip({ severity, message }: { severity: AlertSeverity; message: string }) {
-  const bad = severity === 'critical';
-  return (
-    <div
-      className="px-3 py-2 rounded-xl text-sm"
-      style={{
-        border: `1px solid ${bad ? 'color-mix(in srgb, var(--admin-danger) 28%, transparent)' : 'color-mix(in srgb, var(--admin-warn) 30%, transparent)'}`,
-        backgroundColor: bad
-          ? 'color-mix(in srgb, var(--admin-danger) 14%, transparent)'
-          : 'color-mix(in srgb, var(--admin-warn) 14%, transparent)',
-        color: bad ? 'var(--admin-danger)' : 'var(--admin-warn)',
-      }}
-    >
-      {message}
-    </div>
+    <dl className="flex flex-col gap-2">
+      {rows.map((r) => (
+        <div
+          key={r.label}
+          className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-0.5"
+        >
+          <dt className="min-w-0 truncate font-mono text-xs">{r.label}</dt>
+          <dd className="font-mono text-xs tabular">{r.shown ?? r.value.toLocaleString()}</dd>
+          <dd className="col-span-2 h-1.5 rounded-full bg-sunken" aria-hidden>
+            <div
+              className="h-full rounded-full bg-ink"
+              style={{ width: `${total ? (r.value / total) * 100 : 0}%` }}
+            />
+          </dd>
+        </div>
+      ))}
+    </dl>
   );
 }
 
 function Section({
   title,
-  action,
   children,
+  action,
 }: {
   title: string;
-  action?: React.ReactNode;
   children: React.ReactNode;
+  action?: React.ReactNode;
 }) {
+  const id = title.toLowerCase().replace(/\W+/g, '-');
   return (
-    <section className="flex flex-col gap-4">
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold" style={{ color: 'var(--admin-text)' }}>
+    <section aria-labelledby={id} className="mt-10">
+      <div className="mb-3 flex items-baseline justify-between gap-4">
+        <h2 id={id} className="font-display text-xl font-semibold">
           {title}
         </h2>
         {action}
@@ -253,905 +249,539 @@ function Section({
   );
 }
 
-function timeAgo(iso: string) {
-  const diffMs = Date.now() - new Date(iso).getTime();
-  const mins = Math.floor(diffMs / 60000);
-  if (mins < 1) return 'just now';
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-}
-
-const ACTION_COLOURS: Record<string, string> = {
-  created: 'var(--admin-success)',
-  published: 'var(--admin-success)',
-  deleted: 'var(--admin-danger)',
-  rejected: 'var(--admin-danger)',
-  edited: 'var(--admin-accent)',
-  staff: 'var(--admin-warn)',
+const ago = (iso: string) => {
+  const m = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
+  if (m < 1) return 'just now';
+  if (m < 60) return `${m} min ago`;
+  if (m < 1440) return `${Math.floor(m / 60)} h ago`;
+  return `${Math.floor(m / 1440)} d ago`;
 };
 
-function actionColour(action: string) {
-  const key = Object.keys(ACTION_COLOURS).find((k) => action.toLowerCase().includes(k));
-  return key ? ACTION_COLOURS[key] : 'var(--admin-muted)';
-}
-
-function RecentActivityFeed({ entries, loading }: { entries: AuditEntry[]; loading: boolean }) {
-  return (
-    <div className="p-4 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-      {loading ? (
-        <div className="flex flex-col gap-2">
-          {[1, 2, 3].map((i) => (
-            <div
-              key={i}
-              className="h-8 rounded-lg animate-pulse"
-              style={{ backgroundColor: 'var(--admin-soft)' }}
-            />
-          ))}
-        </div>
-      ) : entries.length === 0 ? (
-        <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-          No recent activity
-        </p>
-      ) : (
-        <ul className="flex flex-col gap-2.5">
-          {entries.map((e) => (
-            <li key={e.id} className="flex items-center gap-2 text-sm">
-              {e.actor.avatarUrl ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img src={e.actor.avatarUrl} alt="" className="w-5 h-5 rounded-full shrink-0" />
-              ) : (
-                <span
-                  className="w-5 h-5 rounded-full shrink-0 flex items-center justify-center text-[10px] font-semibold"
-                  style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-muted)' }}
-                >
-                  {e.actor.name?.[0]?.toUpperCase() ?? '?'}
-                </span>
-              )}
-              <span className="font-medium shrink-0" style={{ color: 'var(--admin-text)' }}>
-                {e.actor.name}
-              </span>
-              <span
-                className="text-xs font-semibold px-2 py-0.5 rounded-full shrink-0"
-                style={{
-                  backgroundColor: `color-mix(in srgb, ${actionColour(e.action)} 14%, transparent)`,
-                  color: actionColour(e.action),
-                }}
-              >
-                {e.action.replace(/_/g, ' ').toLowerCase()}
-              </span>
-              <span className="truncate" style={{ color: 'var(--admin-muted)' }}>
-                {e.targetName ?? e.targetType}
-              </span>
-              <span className="ml-auto text-xs shrink-0" style={{ color: 'var(--admin-muted)' }}>
-                {timeAgo(e.createdAt)}
-              </span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
+function download(name: string, type: string, body: string) {
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(new Blob([body], { type }));
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 export default function MonitoringPage() {
   const [metrics, setMetrics] = useState<Metrics | null>(null);
-  const [history, setHistory] = useState<TrendPoint[]>([]);
+  const [metricsError, setMetricsError] = useState(false);
+  const [history, setHistory] = useState<StorageSnapshot[]>([]);
   const [storage, setStorage] = useState<StorageMetrics | null>(null);
-  const [storageLoading, setStorageLoading] = useState(true);
-  const [meilisearch, setMeilisearch] = useState<MeilisearchHealth | null>(null);
-  const [meilisearchLoading, setMeilisearchLoading] = useState(true);
-  const [emailHealth, setEmailHealth] = useState<EmailHealth | null>(null);
-  const [emailHealthLoading, setEmailHealthLoading] = useState(true);
-  const [activity, setActivity] = useState<AuditEntry[]>([]);
-  const [activityLoading, setActivityLoading] = useState(true);
-  const [loading, setLoading] = useState(true);
+  const [search, setSearch] = useState<MeilisearchHealth | null>(null);
+  const [email, setEmail] = useState<EmailHealth | null>(null);
+  const [activity, setActivity] = useState<AuditEntry[] | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [autoRefresh, setAutoRefresh] = useState(true);
-  const [refreshInterval, setRefreshInterval] = useState(10);
+  const [interval, setIntervalSec] = useState(10);
 
-  const apiBase = useMemo(() => {
-    const base = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
-    return base.replace(/\/api\/?$/, '');
-  }, []);
+  const apiBase = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api').replace(
+    /\/api\/?$/,
+    ''
+  );
 
-  const metricsUrl = useMemo(() => `${apiBase}/metrics/dashboard`, [apiBase]);
+  const fetchMetrics = useCallback(
+    () =>
+      http
+        .get<Metrics>(`${apiBase}/metrics/dashboard`)
+        .then(({ data }) => {
+          setMetrics(data);
+          setMetricsError(false);
+          setLastUpdated(new Date());
+        })
+        .catch(() => setMetricsError(true)),
+    [apiBase]
+  );
 
-  const fetchMetrics = useCallback(async () => {
-    try {
-      const { data } = await http.get<Metrics>(metricsUrl);
-      setMetrics(data);
-      setLastUpdated(new Date());
-    } catch {
-      toast.error('Failed to fetch monitoring metrics');
-    } finally {
-      setLoading(false);
-    }
-  }, [metricsUrl]);
+  // History is optional; a failure leaves the sparklines empty.
+  const fetchHistory = useCallback(
+    () =>
+      http
+        .get<{ data: StorageSnapshot[] }>(`${apiBase}/metrics/history?points=24`)
+        .then(({ data }) => setHistory(data.data ?? []))
+        .catch(() => {}),
+    [apiBase]
+  );
 
-  // Fetch real historical snapshots from DB — separate from live metrics
-  const fetchHistory = useCallback(async () => {
-    try {
-      const historyUrl = `${apiBase}/metrics/history?points=24`;
-      const { data } = await http.get<{ data: StorageSnapshot[] }>(historyUrl);
+  const fetchStorage = useCallback(
+    () =>
+      http
+        .get<StorageMetrics>(`${apiBase}/metrics/storage`)
+        .then(({ data }) => setStorage(data))
+        .catch(() =>
+          setStorage({
+            totalObjects: null,
+            totalBytes: null,
+            totalFormatted: 'Unavailable',
+            byPrefix: {},
+            bucket: '',
+            queriedAt: new Date().toISOString(),
+            error: "Couldn't read storage. Check the bucket credentials and permissions.",
+          })
+        ),
+    [apiBase]
+  );
 
-      setHistory(
-        data.data.map((s) => ({
-          time: new Date(s.capturedAt).toLocaleTimeString([], {
-            hour: '2-digit',
-            minute: '2-digit',
-          }),
-          rpm: s.rpm,
-          p95: s.p95Ms,
-          errorRate: s.errorRate,
-          memoryPct: s.memoryPct,
-        }))
-      );
-    } catch {
-      // History is non-critical — fail silently
-    }
-  }, [apiBase]);
+  const fetchSearch = useCallback(
+    () =>
+      http
+        .get<MeilisearchHealth>(`${apiBase}/metrics/meilisearch`)
+        .then(({ data }) => setSearch(data))
+        .catch(() =>
+          setSearch({
+            status: 'down',
+            latencyMs: 0,
+            error: "Couldn't reach the search health check.",
+          })
+        ),
+    [apiBase]
+  );
 
-  // Fetch storage metrics — only once on mount, they're slow to query
-  const fetchStorage = useCallback(async () => {
-    setStorageLoading(true);
-    try {
-      const storageUrl = `${apiBase}/metrics/storage`;
-      const { data } = await http.get<StorageMetrics>(storageUrl);
-      setStorage(data);
-    } catch {
-      setStorage({
-        totalObjects: null,
-        totalBytes: null,
-        totalFormatted: 'Unavailable',
-        byPrefix: {},
-        bucket: '',
-        queriedAt: new Date().toISOString(),
-        error: 'Failed to fetch storage metrics. Check credentials and permissions.',
-      });
-    } finally {
-      setStorageLoading(false);
-    }
-  }, [apiBase]);
+  const fetchEmail = useCallback(
+    () =>
+      http
+        .get<EmailHealth>(`${apiBase}/metrics/email`)
+        .then(({ data }) => setEmail(data))
+        .catch(() =>
+          setEmail({
+            status: 'down',
+            latencyMs: 0,
+            error: "Couldn't reach the email health check.",
+          })
+        ),
+    [apiBase]
+  );
 
-  // Fetch Meilisearch health — cheap ping, safe to poll alongside live metrics
-  const fetchMeilisearch = useCallback(async () => {
-    try {
-      const { data } = await http.get<MeilisearchHealth>(`${apiBase}/metrics/meilisearch`);
-      setMeilisearch(data);
-    } catch {
-      setMeilisearch({
-        status: 'down',
-        latencyMs: 0,
-        error: 'Failed to reach search health endpoint',
-      });
-    } finally {
-      setMeilisearchLoading(false);
-    }
-  }, [apiBase]);
+  const fetchActivity = useCallback(
+    () =>
+      http
+        .get<{ entries?: AuditEntry[]; data?: AuditEntry[] }>(`${apiBase}/api/admin/audit`, {
+          params: { limit: 6 },
+        })
+        .then(({ data }) => setActivity(data.entries ?? data.data ?? []))
+        .catch(() => setActivity([])),
+    [apiBase]
+  );
 
-  // Fetch email service health — Resend ping, doesn't send mail
-  const fetchEmailHealth = useCallback(async () => {
-    try {
-      const { data } = await http.get<EmailHealth>(`${apiBase}/metrics/email`);
-      setEmailHealth(data);
-    } catch {
-      setEmailHealth({
-        status: 'down',
-        latencyMs: 0,
-        error: 'Failed to reach email health endpoint',
-      });
-    } finally {
-      setEmailHealthLoading(false);
-    }
-  }, [apiBase]);
-
-  // Fetch a compact slice of the audit log for the recent activity feed
-  const fetchActivity = useCallback(async () => {
-    try {
-      const { data } = await http.get<{ entries?: AuditEntry[]; data?: AuditEntry[] }>(
-        `${apiBase}/api/admin/audit`,
-        { params: { limit: 6 } }
-      );
-      setActivity(data.entries ?? data.data ?? []);
-    } catch {
-      // Non-critical — leave feed empty rather than surfacing an error
-    } finally {
-      setActivityLoading(false);
-    }
-  }, [apiBase]);
-
-  // Load everything on mount
   useEffect(() => {
     fetchMetrics();
     fetchHistory();
     fetchStorage();
-    fetchMeilisearch();
-    fetchEmailHealth();
+    fetchSearch();
+    fetchEmail();
     fetchActivity();
-  }, [fetchMetrics, fetchHistory, fetchStorage, fetchMeilisearch, fetchEmailHealth, fetchActivity]);
+  }, [fetchMetrics, fetchHistory, fetchStorage, fetchSearch, fetchEmail, fetchActivity]);
 
-  // Auto-refresh live metrics + health pings together
   useEffect(() => {
     if (!autoRefresh) return;
     const id = setInterval(() => {
       fetchMetrics();
-      fetchMeilisearch();
-      fetchEmailHealth();
-    }, refreshInterval * 1000);
+      fetchSearch();
+      fetchEmail();
+    }, interval * 1000);
     return () => clearInterval(id);
-  }, [autoRefresh, refreshInterval, fetchMetrics, fetchMeilisearch, fetchEmailHealth]);
+  }, [autoRefresh, interval, fetchMetrics, fetchSearch, fetchEmail]);
 
-  // Refresh history every 5 minutes to pick up new DB snapshots
   useEffect(() => {
-    const id = setInterval(fetchHistory, 5 * 60 * 1000);
-    return () => clearInterval(id);
-  }, [fetchHistory]);
+    const a = setInterval(fetchHistory, 5 * 60 * 1000);
+    const b = setInterval(fetchActivity, 60 * 1000);
+    return () => {
+      clearInterval(a);
+      clearInterval(b);
+    };
+  }, [fetchHistory, fetchActivity]);
 
-  // Refresh activity feed every 60s — lighter weight than live metrics, no need to match that cadence
-  useEffect(() => {
-    const id = setInterval(fetchActivity, 60 * 1000);
-    return () => clearInterval(id);
-  }, [fetchActivity]);
+  const header = (
+    <PageHeader
+      eyebrow="System"
+      title="Monitoring"
+      description={
+        lastUpdated
+          ? `Updated ${lastUpdated.toLocaleTimeString()}${autoRefresh ? `, refreshing every ${interval} s` : ', paused'}.`
+          : undefined
+      }
+      actions={
+        metrics && (
+          <>
+            <Field label="Refresh every" id="mon-interval" hideLabel className="w-32">
+              <Select
+                value={interval}
+                onChange={(e) => setIntervalSec(Number(e.target.value))}
+                disabled={!autoRefresh}
+              >
+                {[5, 10, 30, 60].map((s) => (
+                  <option key={s} value={s}>
+                    Every {s} s
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Button
+              variant="secondary"
+              onClick={() => setAutoRefresh((v) => !v)}
+              aria-pressed={!autoRefresh}
+            >
+              {autoRefresh ? 'Pause' : 'Resume'}
+            </Button>
+            <Button
+              variant="ghost"
+              onClick={() =>
+                download(
+                  `monitoring-${Date.now()}.json`,
+                  'application/json',
+                  JSON.stringify(metrics, null, 2)
+                )
+              }
+            >
+              JSON
+            </Button>
+            <Button variant="ghost" onClick={exportCsv}>
+              CSV
+            </Button>
+          </>
+        )
+      }
+    />
+  );
 
-  const exportJson = () => {
+  function exportCsv() {
     if (!metrics) return;
-    const blob = new Blob([JSON.stringify(metrics, null, 2)], { type: 'application/json' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `monitoring-${Date.now()}.json`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
-
-  const exportCsv = () => {
-    if (!metrics) return;
-
+    const m = metrics;
     const rows = [
       ['metric', 'value'],
-      ['uptime_human', metrics.system.uptimeHuman],
-      ['started_at', metrics.system.startedAt || 'n/a'],
-      ['requests_total', String(metrics.requests.total)],
-      ['requests_active', String(metrics.requests.active)],
-      ['rpm', String(metrics.requests.throughput?.rpm ?? 0)],
-      ['error_rpm', String(metrics.requests.throughput?.errorRpm ?? 0)],
-      ['error_rate', metrics.requests.errorRate],
-      ['latency_p50_ms', String(metrics.requests.latency?.p50Ms ?? 0)],
-      ['latency_p95_ms', String(metrics.requests.latency?.p95Ms ?? metrics.requests.avgResponseMs)],
-      ['latency_p99_ms', String(metrics.requests.latency?.p99Ms ?? 0)],
-      ['db_status', metrics.database.status],
-      ['db_latency_ms', String(metrics.database.latencyMs)],
-      ['db_avg_query_ms', String(metrics.database.avgQueryMs ?? 0)],
-      ['db_p95_query_ms', String(metrics.database.p95QueryMs ?? 0)],
-      ['db_slow_queries', String(metrics.database.slowQueries ?? 0)],
-      ['system_memory_pct', metrics.memory.systemUsedPct],
-      ['meilisearch_status', meilisearch?.status ?? 'n/a'],
-      ['meilisearch_latency_ms', String(meilisearch?.latencyMs ?? 0)],
-      ['email_status', emailHealth?.status ?? 'n/a'],
-      ['email_latency_ms', String(emailHealth?.latencyMs ?? 0)],
+      ['uptime_human', m.system.uptimeHuman],
+      ['started_at', m.system.startedAt || 'n/a'],
+      ['requests_total', String(m.requests.total)],
+      ['requests_active', String(m.requests.active)],
+      ['rpm', String(m.requests.throughput?.rpm ?? 0)],
+      ['error_rpm', String(m.requests.throughput?.errorRpm ?? 0)],
+      ['error_rate', m.requests.errorRate],
+      ['latency_p50_ms', String(m.requests.latency?.p50Ms ?? 0)],
+      ['latency_p95_ms', String(m.requests.latency?.p95Ms ?? m.requests.avgResponseMs)],
+      ['latency_p99_ms', String(m.requests.latency?.p99Ms ?? 0)],
+      ['db_status', m.database.status],
+      ['db_latency_ms', String(m.database.latencyMs)],
+      ['db_avg_query_ms', String(m.database.avgQueryMs ?? 0)],
+      ['db_p95_query_ms', String(m.database.p95QueryMs ?? 0)],
+      ['db_slow_queries', String(m.database.slowQueries ?? 0)],
+      ['system_memory_pct', m.memory.systemUsedPct],
+      ['meilisearch_status', search?.status ?? 'n/a'],
+      ['meilisearch_latency_ms', String(search?.latencyMs ?? 0)],
+      ['email_status', email?.status ?? 'n/a'],
+      ['email_latency_ms', String(email?.latencyMs ?? 0)],
     ];
-
-    const csv = rows
-      .map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(','))
-      .join('\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const link = document.createElement('a');
-    link.href = URL.createObjectURL(blob);
-    link.download = `monitoring-${Date.now()}.csv`;
-    link.click();
-    URL.revokeObjectURL(link.href);
-  };
-
-  if (loading) {
-    return (
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div
-            key={i}
-            className="h-28 rounded-2xl animate-pulse"
-            style={{ backgroundColor: 'var(--admin-soft)' }}
-          />
-        ))}
-      </div>
+    download(
+      `monitoring-${Date.now()}.csv`,
+      'text/csv;charset=utf-8',
+      rows.map((r) => r.map((v) => `"${String(v).replaceAll('"', '""')}"`).join(',')).join('\n')
     );
   }
 
   if (!metrics) {
     return (
-      <div
-        className="py-12 text-center rounded-2xl"
-        style={{ ...cardStyle, color: 'var(--admin-muted)' }}
-      >
-        Monitoring data is unavailable.
-      </div>
+      <>
+        {header}
+        {metricsError ? (
+          <Alert
+            tone="error"
+            action={
+              <Button size="sm" variant="secondary" onClick={fetchMetrics}>
+                Try again
+              </Button>
+            }
+          >
+            Couldn&apos;t reach the metrics endpoint. The API may be down, or this account
+            can&apos;t read metrics.
+          </Alert>
+        ) : (
+          <div aria-busy="true" className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+            {[0, 1, 2, 3, 4, 5].map((i) => (
+              <div key={i} className="h-[6.5rem] animate-pulse rounded-control bg-sunken" />
+            ))}
+          </div>
+        )}
+      </>
     );
   }
 
-  const alertState = metrics.alerts?.state || 'healthy';
-  const p95 = metrics.requests.latency?.p95Ms ?? metrics.requests.avgResponseMs;
-  const p99 = metrics.requests.latency?.p99Ms ?? 0;
-  const throughput = metrics.requests.throughput?.rpm ?? 0;
+  const m = metrics;
+  const state = m.alerts?.state ?? 'healthy';
+  const p95 = m.requests.latency?.p95Ms ?? m.requests.avgResponseMs;
+  const rpm = m.requests.throughput?.rpm ?? 0;
+  const errPct = parseFloat(m.requests.errorRate.replace('%', '')) || 0;
+  const latency: Level = p95 > 500 ? 'bad' : p95 > 250 ? 'warn' : 'good';
+  const errors: Level = errPct > 2 ? 'bad' : errPct > 0.5 ? 'warn' : 'good';
+  const db: Level = m.database.status === 'healthy' ? 'good' : 'bad';
+  const note = (lvl: Level, text: string) =>
+    lvl === 'good' ? text : `${LEVEL_WORD[lvl]} · ${text}`;
 
-  const throughputState = throughput < 1 ? 'warn' : 'good';
-  const latencyState = p95 > 500 ? 'bad' : p95 > 250 ? 'warn' : 'good';
-  const errorRateNum = parseFloat(metrics.requests.errorRate.replace('%', '')) || 0;
-  const errorState = errorRateNum > 2 ? 'bad' : errorRateNum > 0.5 ? 'warn' : 'good';
-  const dbState = metrics.database.status === 'healthy' ? 'good' : 'bad';
-
-  const statusCodeColours: Record<string, string> = {
-    '2xx': 'var(--admin-success)',
-    '3xx': 'var(--admin-accent)',
-    '4xx': 'var(--admin-warn)',
-    '5xx': 'var(--admin-danger)',
-    unknown: 'var(--admin-muted)',
-  };
+  const times = history.map((h) =>
+    new Date(h.capturedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+  );
+  const codes = Object.entries(m.requests.statusBreakdown).map(([label, value]) => ({
+    label,
+    value: Number(value),
+  }));
+  const groups = (m.requests.topRouteGroups ?? m.requests.topRoutes ?? []).map((r) => ({
+    label: r.route,
+    value: r.count,
+  }));
+  const endpoints = (m.requests.topEndpoints ?? []).map((r) => ({
+    label: r.endpoint,
+    value: r.count,
+  }));
+  const errorTypes = (m.requests.errorTypes ?? []).map((r) => ({ label: r.type, value: r.count }));
+  const sum = (rows: { value: number }[]) => rows.reduce((s, r) => s + r.value, 0);
 
   return (
-    <div className="flex flex-col gap-8">
-      <div className="flex items-center justify-between flex-wrap gap-4">
-        <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--admin-text)' }}>
-            System monitoring
-          </h1>
-          <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-            {lastUpdated ? `Last updated ${lastUpdated.toLocaleTimeString()}` : 'No recent updates'}
-          </p>
-        </div>
+    <>
+      {header}
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <select
-            value={refreshInterval}
-            onChange={(e) => setRefreshInterval(Number(e.target.value))}
-            className="h-9 rounded-lg px-3 text-sm outline-none"
-            style={{
-              border: '1px solid var(--admin-border)',
-              backgroundColor: 'var(--admin-surface)',
-              color: 'var(--admin-text)',
-            }}
-          >
-            <option value={5}>Every 5s</option>
-            <option value={10}>Every 10s</option>
-            <option value={30}>Every 30s</option>
-            <option value={60}>Every 60s</option>
-          </select>
+      {state === 'healthy' ? (
+        <Alert tone="success" className="mb-6">
+          No alerts. Everything is within its thresholds.
+        </Alert>
+      ) : (
+        <Alert
+          tone={state === 'critical' ? 'error' : 'warning'}
+          className="mb-6"
+          title={state === 'critical' ? 'Critical' : 'Warning'}
+        >
+          <ul className="list-disc pl-5">
+            {m.alerts?.items.map((a) => (
+              <li key={a.key}>
+                {a.severity === 'critical' && <strong>Critical: </strong>}
+                {a.message}
+              </li>
+            ))}
+          </ul>
+        </Alert>
+      )}
 
-          <button
-            onClick={() => setAutoRefresh((v) => !v)}
-            className="px-3 py-2 rounded-lg text-sm font-medium"
-            style={{
-              backgroundColor: autoRefresh
-                ? 'color-mix(in srgb, var(--admin-success) 18%, var(--admin-surface))'
-                : 'var(--admin-soft)',
-              color: autoRefresh ? 'var(--admin-success)' : 'var(--admin-muted)',
-              border: '1px solid var(--admin-border)',
-            }}
-          >
-            {autoRefresh ? 'Pause' : 'Resume'}
-          </button>
-
-          <button
-            onClick={fetchMetrics}
-            className="px-3 py-2 rounded-lg text-sm font-medium"
-            style={{
-              border: '1px solid var(--admin-border)',
-              backgroundColor: 'var(--admin-surface)',
-              color: 'var(--admin-text)',
-            }}
-          >
-            Refresh
-          </button>
-
-          <button
-            onClick={exportJson}
-            className="px-3 py-2 rounded-lg text-sm font-medium"
-            style={{
-              border: '1px solid var(--admin-border)',
-              backgroundColor: 'var(--admin-surface)',
-              color: 'var(--admin-text)',
-            }}
-          >
-            Export JSON
-          </button>
-
-          <button
-            onClick={exportCsv}
-            className="px-3 py-2 rounded-lg text-sm font-medium"
-            style={{
-              border: '1px solid var(--admin-border)',
-              backgroundColor: 'var(--admin-surface)',
-              color: 'var(--admin-text)',
-            }}
-          >
-            Export CSV
-          </button>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-4">
-        <StatCard
-          label="Uptime"
-          value={metrics.system.uptimeHuman}
-          sub={`Node ${metrics.system.nodeVersion}`}
-        />
-        <StatCard
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-3">
+        <Stat label="Uptime" value={m.system.uptimeHuman} note={`Node ${m.system.nodeVersion}`} />
+        <Stat
           label="Requests"
-          value={metrics.requests.total.toLocaleString()}
-          sub={`${metrics.requests.active} active`}
+          value={m.requests.total.toLocaleString()}
+          note={`${m.requests.active} in flight`}
         />
-        <StatCard
+        <Stat
           label="Throughput"
-          value={`${throughput}/min`}
-          sub={`window ${metrics.requests.throughput?.windowSec ?? 0}s`}
-          state={throughputState}
+          value={`${rpm}/min`}
+          note={`Over the last ${m.requests.throughput?.windowSec ?? 0} s`}
         />
-        <StatCard
+        <Stat
           label="Latency p95"
-          value={`${p95}ms`}
-          sub={`p99 ${p99}ms`}
-          state={latencyState}
+          value={`${p95} ms`}
+          note={note(latency, `p99 ${m.requests.latency?.p99Ms ?? 0} ms`)}
+          attention={latency !== 'good'}
         />
-        <StatCard
+        <Stat
           label="Error rate"
-          value={metrics.requests.errorRate}
-          sub={`${metrics.requests.throughput?.errorRpm ?? 0}/min`}
-          state={errorState}
+          value={m.requests.errorRate}
+          note={note(errors, `${m.requests.throughput?.errorRpm ?? 0}/min`)}
+          attention={errors !== 'good'}
         />
-        <StatCard
+        <Stat
           label="Database"
-          value={`${metrics.database.latencyMs}ms`}
-          sub={metrics.database.status}
-          state={dbState}
+          value={`${m.database.latencyMs} ms`}
+          note={note(db, m.database.status)}
+          attention={db !== 'good'}
         />
       </div>
 
-      <Section title="Alert state">
-        <div className="p-4 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold" style={{ color: 'var(--admin-text)' }}>
-              Current state
-            </p>
-            <StatusBadge status={alertState} />
+      <Section title="Last 24 snapshots">
+        <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-4">
+          <Spark
+            label="Requests per minute"
+            unit=""
+            values={history.map((h) => h.rpm)}
+            times={times}
+          />
+          <Spark
+            label="Latency p95"
+            unit=" ms"
+            values={history.map((h) => h.p95Ms)}
+            times={times}
+          />
+          <Spark
+            label="Error rate"
+            unit="%"
+            values={history.map((h) => h.errorRate)}
+            times={times}
+          />
+          <Spark
+            label="Memory used"
+            unit="%"
+            values={history.map((h) => h.memoryPct)}
+            times={times}
+          />
+        </div>
+      </Section>
+
+      <Section title="Services">
+        <Table label="Service health" minWidth="34rem">
+          <THead>
+            <tr>
+              <Th>Service</Th>
+              <Th>Status</Th>
+              <Th className="text-right">Latency</Th>
+              <Th>Notes</Th>
+            </tr>
+          </THead>
+          <tbody>
+            <Tr>
+              <Td className="font-semibold">Database</Td>
+              <Td>
+                <StatusPill tone={db === 'good' ? 'success' : 'error'}>
+                  {m.database.status}
+                </StatusPill>
+              </Td>
+              <Td className="text-right tabular">{m.database.latencyMs} ms</Td>
+              <Td className="text-ink-2">
+                avg query {m.database.avgQueryMs ?? 0} ms · p95 {m.database.p95QueryMs ?? 0} ms ·{' '}
+                {m.database.slowQueries ?? 0} slow
+              </Td>
+            </Tr>
+            {[
+              [
+                'Search',
+                search,
+                search?.documentCount != null
+                  ? `${search.documentCount.toLocaleString()} documents${search.isIndexing ? ', indexing' : ''}`
+                  : '',
+              ],
+              [
+                'Email',
+                email,
+                email?.domainVerified === false
+                  ? 'Sending domain not verified'
+                  : email?.domainVerified
+                    ? 'Domain verified'
+                    : '',
+              ],
+            ].map(([name, svc, extra]) => {
+              const s = svc as MeilisearchHealth | EmailHealth | null;
+              return (
+                <Tr key={name as string}>
+                  <Td className="font-semibold">{name as string}</Td>
+                  <Td>
+                    {s ? (
+                      <StatusPill tone={SERVICE_TONE[s.status] ?? 'neutral'}>{s.status}</StatusPill>
+                    ) : (
+                      <span className="text-ink-2">Checking…</span>
+                    )}
+                  </Td>
+                  <Td className="text-right tabular">
+                    {s && s.status !== 'down' ? `${s.latencyMs} ms` : '—'}
+                  </Td>
+                  <Td className="text-ink-2">{s?.error ?? (extra as string)}</Td>
+                </Tr>
+              );
+            })}
+          </tbody>
+        </Table>
+      </Section>
+
+      <Section title="Requests">
+        <div className="grid gap-8 md:grid-cols-2">
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">By status code</h3>
+            <Bars rows={codes} total={sum(codes)} />
           </div>
-          {!metrics.alerts?.items?.length ? (
-            <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-              No active alerts.
-            </p>
-          ) : (
-            metrics.alerts.items.map((item) => (
-              <AlertChip
-                key={`${item.key}-${item.message}`}
-                severity={item.severity}
-                message={item.message}
-              />
-            ))
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Busiest routes</h3>
+            <Bars rows={groups} total={sum(groups)} />
+          </div>
+          {endpoints.length > 0 && (
+            <div>
+              <h3 className="mb-2 text-sm font-semibold">Busiest endpoints</h3>
+              <Bars rows={endpoints} total={sum(endpoints)} />
+            </div>
           )}
-          <p className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-            Thresholds are configured via environment variables. Sustained breaches email admins
-            after a cooldown period — see Alert settings in deployment config.
-          </p>
-        </div>
-      </Section>
-
-      <Section title="Trends">
-        <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-4">
-          <div className="p-4 rounded-2xl flex flex-col gap-2" style={cardStyle}>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--admin-muted)' }}
-            >
-              Req/min
-            </p>
-            <MiniTrend values={history.map((h) => h.rpm)} colour="var(--admin-accent)" />
-          </div>
-          <div className="p-4 rounded-2xl flex flex-col gap-2" style={cardStyle}>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--admin-muted)' }}
-            >
-              Latency p95
-            </p>
-            <MiniTrend values={history.map((h) => h.p95)} colour="var(--admin-warn)" />
-          </div>
-          <div className="p-4 rounded-2xl flex flex-col gap-2" style={cardStyle}>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--admin-muted)' }}
-            >
-              Error rate %
-            </p>
-            <MiniTrend values={history.map((h) => h.errorRate)} colour="var(--admin-danger)" />
-          </div>
-          <div className="p-4 rounded-2xl flex flex-col gap-2" style={cardStyle}>
-            <p
-              className="text-xs font-semibold uppercase tracking-wider"
-              style={{ color: 'var(--admin-muted)' }}
-            >
-              Memory %
-            </p>
-            <MiniTrend values={history.map((h) => h.memoryPct)} colour="var(--admin-success)" />
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Service health">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="p-5 rounded-2xl flex flex-col gap-2.5" style={cardStyle}>
-            <div className="flex items-center justify-between mb-1">
-              <p className="font-semibold" style={{ color: 'var(--admin-text)' }}>
-                Search (Meilisearch)
-              </p>
-              {meilisearchLoading ? (
-                <span className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-                  Checking…
-                </span>
-              ) : (
-                <StatusBadge status={meilisearch?.status ?? 'down'} />
-              )}
-            </div>
-            {meilisearchLoading ? (
-              <div
-                className="h-16 rounded-xl animate-pulse"
-                style={{ backgroundColor: 'var(--admin-soft)' }}
-              />
-            ) : meilisearch?.error ? (
-              <p className="text-sm" style={{ color: 'var(--admin-danger)' }}>
-                {meilisearch.error}
-              </p>
-            ) : (
-              <>
-                {[
-                  {
-                    label: 'Ping latency',
-                    value: `${meilisearch?.latencyMs ?? 0}ms`,
-                  },
-                  {
-                    label: 'Indexed documents',
-                    value: meilisearch?.documentCount?.toLocaleString() ?? '—',
-                  },
-                  {
-                    label: 'Currently indexing',
-                    value: meilisearch?.isIndexing ? 'Yes' : 'No',
-                  },
-                ].map((row) => (
-                  <div key={row.label} className="flex items-center justify-between text-sm gap-4">
-                    <span style={{ color: 'var(--admin-muted)' }}>{row.label}</span>
-                    <span className="font-medium text-right" style={{ color: 'var(--admin-text)' }}>
-                      {row.value}
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-
-          <div className="p-5 rounded-2xl flex flex-col gap-2.5" style={cardStyle}>
-            <div className="flex items-center justify-between mb-1">
-              <p className="font-semibold" style={{ color: 'var(--admin-text)' }}>
-                Email (Resend)
-              </p>
-              {emailHealthLoading ? (
-                <span className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-                  Checking…
-                </span>
-              ) : (
-                <StatusBadge status={emailHealth?.status ?? 'down'} />
-              )}
-            </div>
-            {emailHealthLoading ? (
-              <div
-                className="h-16 rounded-xl animate-pulse"
-                style={{ backgroundColor: 'var(--admin-soft)' }}
-              />
-            ) : emailHealth?.error ? (
-              <p className="text-sm" style={{ color: 'var(--admin-danger)' }}>
-                {emailHealth.error}
-              </p>
-            ) : (
-              <>
-                {[
-                  {
-                    label: 'Ping latency',
-                    value: `${emailHealth?.latencyMs ?? 0}ms`,
-                  },
-                  {
-                    label: 'Domain verified',
-                    value: emailHealth?.domainVerified ? 'Yes' : 'No',
-                  },
-                ].map((row) => (
-                  <div key={row.label} className="flex items-center justify-between text-sm gap-4">
-                    <span style={{ color: 'var(--admin-muted)' }}>{row.label}</span>
-                    <span className="font-medium text-right" style={{ color: 'var(--admin-text)' }}>
-                      {row.value}
-                    </span>
-                  </div>
-                ))}
-              </>
-            )}
-          </div>
-        </div>
-      </Section>
-
-      <Section
-        title="Recent admin activity"
-        action={
-          <Link
-            href="/admin/audit"
-            className="text-xs font-semibold"
-            style={{ color: 'var(--admin-accent)' }}
-          >
-            View all →
-          </Link>
-        }
-      >
-        <RecentActivityFeed entries={activity} loading={activityLoading} />
-      </Section>
-
-      <Section title="System and database">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="p-5 rounded-2xl flex flex-col gap-2.5" style={cardStyle}>
-            {[
-              {
-                label: 'Platform',
-                value: metrics.system.platform,
-              },
-              {
-                label: 'CPU cores',
-                value: metrics.system.cpuCount,
-              },
-              {
-                label: 'Load avg',
-                value: metrics.system.loadAvg.join(', '),
-              },
-              {
-                label: 'Started at',
-                value: metrics.system.startedAt
-                  ? new Date(metrics.system.startedAt).toLocaleString()
-                  : 'n/a',
-              },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between text-sm gap-4">
-                <span style={{ color: 'var(--admin-muted)' }}>{row.label}</span>
-                <span className="font-medium text-right" style={{ color: 'var(--admin-text)' }}>
-                  {row.value}
-                </span>
-              </div>
-            ))}
-          </div>
-
-          <div className="p-5 rounded-2xl flex flex-col gap-2.5" style={cardStyle}>
-            <div className="flex items-center justify-between mb-1">
-              <p className="font-semibold" style={{ color: 'var(--admin-text)' }}>
-                Database
-              </p>
-              <StatusBadge status={metrics.database.status} />
-            </div>
-            {[
-              {
-                label: 'Health latency',
-                value: `${metrics.database.latencyMs}ms`,
-              },
-              {
-                label: 'Avg query',
-                value: `${metrics.database.avgQueryMs ?? 0}ms`,
-              },
-              {
-                label: 'p95 query',
-                value: `${metrics.database.p95QueryMs ?? 0}ms`,
-              },
-              {
-                label: 'Slow queries',
-                value: String(metrics.database.slowQueries ?? 0),
-              },
-            ].map((row) => (
-              <div key={row.label} className="flex items-center justify-between text-sm gap-4">
-                <span style={{ color: 'var(--admin-muted)' }}>{row.label}</span>
-                <span className="font-medium text-right" style={{ color: 'var(--admin-text)' }}>
-                  {row.value}
-                </span>
-              </div>
-            ))}
-          </div>
-        </div>
-      </Section>
-
-      <Section title="Request analytics">
-        <div className="grid md:grid-cols-2 gap-6">
-          <div className="p-5 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-            <p className="text-sm font-semibold" style={{ color: 'var(--admin-text)' }}>
-              Status codes
-            </p>
-            {Object.keys(metrics.requests.statusBreakdown).length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-                No requests yet
-              </p>
-            ) : (
-              Object.entries(metrics.requests.statusBreakdown)
-                .sort(([a], [b]) => a.localeCompare(b))
-                .map(([code, count]) => (
-                  <div key={code} className="flex flex-col gap-1">
-                    <div className="flex items-center justify-between text-sm">
-                      <span style={{ color: 'var(--admin-text)' }}>{code}</span>
-                      <span style={{ color: 'var(--admin-muted)' }}>{count.toLocaleString()}</span>
-                    </div>
-                    <div
-                      className="h-1.5 rounded-full overflow-hidden"
-                      style={{ backgroundColor: 'var(--admin-soft)' }}
-                    >
-                      <div
-                        className="h-1.5 rounded-full"
-                        style={{
-                          width: `${metrics.requests.total > 0 ? (count / metrics.requests.total) * 100 : 0}%`,
-                          backgroundColor: statusCodeColours[code] || 'var(--admin-muted)',
-                        }}
-                      />
-                    </div>
-                  </div>
-                ))
-            )}
-          </div>
-
-          <div className="p-5 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-            <p className="text-sm font-semibold" style={{ color: 'var(--admin-text)' }}>
-              Top route groups
-            </p>
-            {(metrics.requests.topRouteGroups || []).length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-                No routes yet
-              </p>
-            ) : (
-              (metrics.requests.topRouteGroups || []).map((row) => (
-                <div key={row.route} className="flex items-center justify-between gap-3 text-sm">
-                  <code className="truncate" style={{ color: 'var(--admin-text)' }}>
-                    {row.route}
-                  </code>
-                  <span className="font-semibold" style={{ color: 'var(--admin-accent)' }}>
-                    {row.count.toLocaleString()}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="p-5 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-            <p className="text-sm font-semibold" style={{ color: 'var(--admin-text)' }}>
-              Top endpoints
-            </p>
-            {(metrics.requests.topEndpoints || []).length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-                No endpoints yet
-              </p>
-            ) : (
-              (metrics.requests.topEndpoints || []).map((row) => (
-                <div key={row.endpoint} className="flex items-center justify-between gap-3 text-sm">
-                  <code className="truncate" style={{ color: 'var(--admin-text)' }}>
-                    {row.endpoint}
-                  </code>
-                  <span className="font-semibold" style={{ color: 'var(--admin-accent)' }}>
-                    {row.count.toLocaleString()}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-
-          <div className="p-5 rounded-2xl flex flex-col gap-3" style={cardStyle}>
-            <p className="text-sm font-semibold" style={{ color: 'var(--admin-text)' }}>
-              Error types
-            </p>
-            {(metrics.requests.errorTypes || []).length === 0 ? (
-              <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-                No errors tracked yet
-              </p>
-            ) : (
-              (metrics.requests.errorTypes || []).map((row) => (
-                <div key={row.type} className="flex items-center justify-between gap-3 text-sm">
-                  <code className="truncate" style={{ color: 'var(--admin-text)' }}>
-                    {row.type}
-                  </code>
-                  <span className="font-semibold" style={{ color: 'var(--admin-danger)' }}>
-                    {row.count.toLocaleString()}
-                  </span>
-                </div>
-              ))
-            )}
+          <div>
+            <h3 className="mb-2 text-sm font-semibold">Error types</h3>
+            <Bars rows={errorTypes} total={sum(errorTypes)} />
           </div>
         </div>
       </Section>
 
       <Section title="Storage">
-        <div className="p-5 rounded-2xl flex flex-col gap-4" style={cardStyle}>
-          {storageLoading ? (
-            <div
-              className="h-20 rounded-xl animate-pulse"
-              style={{ backgroundColor: 'var(--admin-soft)' }}
+        {!storage ? (
+          <p className="text-sm text-ink-2">Reading the bucket…</p>
+        ) : storage.error ? (
+          <Alert tone="warning">{storage.error}</Alert>
+        ) : (
+          <div className="grid gap-6 md:grid-cols-[14rem_minmax(0,1fr)]">
+            <dl>
+              <dt className="text-sm text-ink-2">Total</dt>
+              <dd className="font-display text-3xl font-semibold">{storage.totalFormatted}</dd>
+              <dd className="mt-1 text-xs text-ink-2">
+                {storage.totalObjects?.toLocaleString() ?? '—'} objects in {storage.bucket}
+              </dd>
+              <dd className="text-xs text-ink-2">
+                Read {new Date(storage.queriedAt).toLocaleTimeString()}
+              </dd>
+            </dl>
+            <Bars
+              rows={Object.entries(storage.byPrefix).map(([k, v]) => ({
+                label: k,
+                value: v.bytes,
+                shown: `${v.formatted} · ${v.objects.toLocaleString()} files`,
+              }))}
+              total={storage.totalBytes ?? 0}
             />
-          ) : storage?.error ? (
-            <p className="text-sm" style={{ color: 'var(--admin-danger)' }}>
-              {storage.error}
-            </p>
-          ) : storage ? (
-            <>
-              {/* Total row */}
-              <div className="flex items-center justify-between">
-                <div>
-                  <p
-                    className="text-xs font-semibold uppercase tracking-wider mb-1"
-                    style={{ color: 'var(--admin-muted)' }}
-                  >
-                    Total storage used
-                  </p>
-                  <p className="text-2xl font-bold" style={{ color: 'var(--admin-text)' }}>
-                    {storage.totalFormatted}
-                  </p>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--admin-muted)' }}>
-                    {storage.totalObjects?.toLocaleString() ?? '—'} objects · bucket:{' '}
-                    {storage.bucket}
-                  </p>
-                </div>
-                <button
-                  onClick={fetchStorage}
-                  className="text-xs px-3 py-1.5 rounded-xl font-semibold"
-                  style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-text)' }}
-                >
-                  Refresh
-                </button>
-              </div>
-
-              {/* Per-prefix breakdown */}
-              {Object.keys(storage.byPrefix).length > 0 && (
-                <div className="flex flex-col gap-2.5">
-                  {Object.entries(storage.byPrefix).map(([prefix, info]) => {
-                    const pct = storage.totalBytes
-                      ? Math.round((info.bytes / storage.totalBytes) * 100)
-                      : 0;
-                    return (
-                      <div key={prefix} className="flex flex-col gap-1">
-                        <div className="flex items-center justify-between text-sm">
-                          <span
-                            className="capitalize font-medium"
-                            style={{ color: 'var(--admin-text)' }}
-                          >
-                            {prefix}
-                          </span>
-                          <span style={{ color: 'var(--admin-muted)' }}>
-                            {info.formatted} · {info.objects.toLocaleString()} files
-                          </span>
-                        </div>
-                        <div
-                          className="h-1.5 rounded-full overflow-hidden"
-                          style={{ backgroundColor: 'var(--admin-soft)' }}
-                        >
-                          <div
-                            className="h-1.5 rounded-full transition-all duration-500"
-                            style={{
-                              width: `${pct}%`,
-                              backgroundColor:
-                                prefix === 'resources'
-                                  ? 'var(--admin-accent)'
-                                  : prefix === 'thumbnails'
-                                    ? 'var(--admin-warn)'
-                                    : 'var(--admin-success)',
-                            }}
-                          />
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              <p className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-                Last queried {new Date(storage.queriedAt).toLocaleTimeString()}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-              Storage data unavailable.
-            </p>
-          )}
-        </div>
+          </div>
+        )}
       </Section>
-    </div>
+
+      <div className="grid grid-cols-1 gap-x-10 md:grid-cols-2">
+        <Section title="Server">
+          <dl className="grid grid-cols-[7rem_minmax(0,1fr)] gap-y-1.5 text-sm [&_dd]:break-words">
+            <dt className="text-ink-2">Platform</dt>
+            <dd>{m.system.platform}</dd>
+            <dt className="text-ink-2">CPUs</dt>
+            <dd className="tabular">{m.system.cpuCount}</dd>
+            <dt className="text-ink-2">Load average</dt>
+            <dd className="font-mono tabular">{m.system.loadAvg.join(' · ')}</dd>
+            <dt className="text-ink-2">Memory</dt>
+            <dd className="tabular">
+              {m.memory.systemUsedPct} system · heap {m.memory.heapUsedPct}
+            </dd>
+            <dt className="text-ink-2">Started</dt>
+            <dd>{m.system.startedAt ? new Date(m.system.startedAt).toLocaleString() : '—'}</dd>
+          </dl>
+        </Section>
+        <Section
+          title="Recent staff actions"
+          action={
+            <Link href="/admin/audit" className="text-sm prose-link">
+              Audit log
+            </Link>
+          }
+        >
+          {activity === null ? (
+            <p className="text-sm text-ink-2">Loading…</p>
+          ) : activity.length === 0 ? (
+            <p className="text-sm text-ink-2">Nothing recent.</p>
+          ) : (
+            <ul className="text-sm">
+              {activity.map((a) => (
+                <li key={a.id} className="flex justify-between gap-3 border-b border-rule py-1.5">
+                  <span className="min-w-0 truncate">
+                    <strong className="font-semibold">{a.actor?.name}</strong>{' '}
+                    {a.action.replace(/_/g, ' ').toLowerCase()}{' '}
+                    {a.targetName && <span className="text-ink-2">· {a.targetName}</span>}
+                  </span>
+                  <span className="shrink-0 text-xs text-ink-2">{ago(a.createdAt)}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+    </>
   );
 }

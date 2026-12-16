@@ -10,6 +10,7 @@ Closes #<!-- issue number -->
 
 - [ ] ✨ New feature
 - [ ] 🐛 Bug fix
+- [ ] 🔒 Security fix (title it `fix(security): ...`)
 - [ ] 🔧 Refactor / tech debt
 - [ ] ⚙️ DevOps / infrastructure
 - [ ] 📝 Documentation
@@ -30,6 +31,7 @@ Closes #<!-- issue number -->
 ## ✅ Checklist
 
 - [ ] My branch targets `develop` (not `main`)
+- [ ] The title follows `type(scope): description`; it becomes the changelog line
 - [ ] Code follows the project's style and conventions
 - [ ] I've tested this locally (including Docker)
 - [ ] No secrets or env vars committed

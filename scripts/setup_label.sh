@@ -32,6 +32,11 @@ create_label "documentation"   "0075ca" "Documentation update"
 create_label "devops"          "5319e7" "CI/CD, Docker, deployment"
 create_label "infrastructure"  "5319e7" "Infrastructure or config"
 create_label "hotfix"          "b60205" "Emergency fix targeting main"
+create_label "performance"     "1d76db" "Speed or size improvement"
+create_label "dependencies"    "0366d6" "Dependency update"
+create_label "breaking-change" "d93f0b" "Needs a major version bump"
+create_label "tests"           "c5def5" "Test changes"
+create_label "release"         "0e8a16" "develop to main merge or release-please PR"
 
 # ── Status labels ─────────────────────────────────────────────────────────────
 create_label "needs-triage"    "e4e669" "Waiting to be triaged"

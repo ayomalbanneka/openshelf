@@ -1,12 +1,19 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { http } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
-import { toast } from '@/lib/toast';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Pagination } from '@/components/ui/Pagination';
+import { Segmented } from '@/components/ui/Segmented';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { EmptyState } from '@/components/catalog/EmptyState';
+import { TypeLabel } from '@/components/catalog/TypeLabel';
+import { StatusLine, shortDate, usePaged } from '@/components/admin/kit';
 
 type ReportStatus = 'OPEN' | 'RESOLVED' | 'DISMISSED';
-
 interface Report {
   id: string;
   reason: string;
@@ -17,7 +24,7 @@ interface Report {
   reportedBy: { id: string; name: string; email: string };
 }
 
-const REASON_LABELS: Record<string, string> = {
+const REASONS: Record<string, string> = {
   SPAM: 'Spam',
   COPYRIGHT: 'Copyright',
   INAPPROPRIATE: 'Inappropriate',
@@ -26,289 +33,137 @@ const REASON_LABELS: Record<string, string> = {
   OTHER: 'Other',
 };
 
-const STATUS_TABS: { value: ReportStatus | 'ALL'; label: string }[] = [
+const TABS: { value: ReportStatus | 'ALL'; label: string }[] = [
   { value: 'OPEN', label: 'Open' },
   { value: 'RESOLVED', label: 'Resolved' },
   { value: 'DISMISSED', label: 'Dismissed' },
   { value: 'ALL', label: 'All' },
 ];
 
-const fmt = (iso: string) =>
-  new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-
 export default function ReportsPage() {
-  const [reports, setReports] = useState<Report[]>([]);
-  const [total, setTotal] = useState(0);
-  const [page, setPage] = useState(1);
-  const [pages, setPages] = useState(1);
-  const [loading, setLoading] = useState(true);
-  const [acting, setActing] = useState<string | null>(null);
-  const [error, setError] = useState('');
-  const [activeTab, setActiveTab] = useState<ReportStatus | 'ALL'>('OPEN');
-  const limit = 15;
+  const [tab, setTab] = useState<ReportStatus | 'ALL'>('OPEN');
+  const list = usePaged<Report>('/admin/reports', { status: tab }, 15);
+  const [status, setStatus] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
 
-  const fetchReports = (status = activeTab, p = page) => {
-    setLoading(true);
-    setError('');
-    const params = new URLSearchParams({ status, page: String(p), limit: String(limit) });
-    http
-      .get(`/admin/reports?${params}`)
-      .then(({ data }) => {
-        setReports(data.data);
-        setTotal(data.meta.total);
-        setPage(data.meta.page);
-        setPages(data.meta.pages);
-      })
-      .catch((err) => setError(getErrorMessage(err, 'Failed to load reports')))
-      .finally(() => setLoading(false));
-  };
-
-  useEffect(() => {
-    fetchReports(activeTab, 1);
-  }, [activeTab]);
-  useEffect(() => {
-    fetchReports(activeTab, page);
-  }, [page]);
-
-  const handleTab = (tab: ReportStatus | 'ALL') => {
-    setActiveTab(tab);
-    setPage(1);
-  };
-
-  const handleAction = async (reportId: string, status: 'RESOLVED' | 'DISMISSED') => {
-    setActing(reportId);
+  const decide = async (r: Report, next: 'RESOLVED' | 'DISMISSED') => {
+    setBusy(r.id);
     try {
-      await http.patch(`/admin/reports/${reportId}`, { status });
-      setReports((prev) => prev.filter((r) => r.id !== reportId));
-      setTotal((t) => t - 1);
-      toast.success(status === 'RESOLVED' ? 'Report resolved' : 'Report dismissed');
-    } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Failed to update report'));
+      await http.patch(`/admin/reports/${r.id}`, { status: next });
+      if (tab === 'OPEN') list.mutate((items) => items.filter((x) => x.id !== r.id), -1);
+      else list.mutate((items) => items.map((x) => (x.id === r.id ? { ...x, status: next } : x)));
+      setStatus(
+        `${next === 'RESOLVED' ? 'Resolved' : 'Dismissed'} the report on “${r.resource.title}”.`
+      );
+    } catch (err) {
+      setStatus(getErrorMessage(err, 'That didn’t work. Nothing was changed.'));
     } finally {
-      setActing(null);
+      setBusy(null);
     }
   };
 
-  const row = 'grid grid-cols-12 gap-3 px-4 py-3 items-start text-sm';
-
   return (
-    <div className="flex flex-col gap-5">
-      {/* Header */}
-      <div className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--admin-text)' }}>
-            Reports
-          </h1>
-          <p className="text-sm" style={{ color: 'var(--admin-muted)' }}>
-            {total} {activeTab.toLowerCase()} report{total !== 1 ? 's' : ''}
-          </p>
-        </div>
-        <button
-          onClick={() => fetchReports()}
-          className="text-xs px-3 py-1.5 rounded-xl font-semibold"
-          style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-text)' }}
-        >
-          Refresh
-        </button>
+    <>
+      <PageHeader
+        eyebrow="Review"
+        title="Reports"
+        description="Problems readers flagged on resources."
+      />
+      <div className="mb-4">
+        <Segmented
+          label="Report status"
+          value={tab}
+          onChange={(v) => setTab(v as ReportStatus | 'ALL')}
+          items={TABS.map((t) => ({
+            ...t,
+            count: t.value === tab && list.items ? list.total : undefined,
+          }))}
+        />
       </div>
-
-      {/* Status tabs */}
-      <div
-        className="flex items-center gap-1 p-1 rounded-xl w-fit"
-        style={{ backgroundColor: 'var(--admin-soft)' }}
-      >
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.value}
-            onClick={() => handleTab(tab.value)}
-            className="px-4 py-1.5 rounded-lg text-sm font-medium transition-colors"
-            style={{
-              backgroundColor: activeTab === tab.value ? 'var(--admin-surface)' : 'transparent',
-              color: activeTab === tab.value ? 'var(--admin-text)' : 'var(--admin-muted)',
-              boxShadow: activeTab === tab.value ? 'var(--admin-card-shadow)' : 'none',
-            }}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
-
-      {/* Error */}
-      {error && (
-        <div
-          className="flex items-center justify-between gap-3 text-sm rounded-xl px-4 py-3"
-          style={{ backgroundColor: '#fee2e2', color: '#991b1b' }}
+      <StatusLine>{status}</StatusLine>
+      {list.error && (
+        <Alert
+          tone="error"
+          className="mb-4"
+          action={
+            <Button size="sm" variant="secondary" onClick={list.reload}>
+              Try again
+            </Button>
+          }
         >
-          <span>{error}</span>
-          <button
-            onClick={() => fetchReports()}
-            className="text-xs px-3 py-1.5 rounded-xl font-semibold"
-            style={{ backgroundColor: '#fecaca', color: '#7f1d1d' }}
-          >
-            Retry
-          </button>
-        </div>
+          {list.error}
+        </Alert>
       )}
-
-      {/* Table */}
-      <div
-        className="rounded-2xl overflow-hidden"
-        style={{
-          backgroundColor: 'var(--admin-surface)',
-          border: '1px solid var(--admin-border)',
-          boxShadow: 'var(--admin-card-shadow)',
-        }}
-      >
-        <div
-          className={`${row} text-xs font-bold uppercase tracking-wider`}
-          style={{
-            backgroundColor: 'var(--admin-soft)',
-            color: 'var(--admin-muted)',
-            borderBottom: '1px solid var(--admin-border)',
-          }}
-        >
-          <div className="col-span-4">Resource</div>
-          <div className="col-span-2">Reason</div>
-          <div className="col-span-3">Reporter</div>
-          <div className="col-span-1">Date</div>
-          <div className="col-span-2 text-center">Actions</div>
-        </div>
-
-        {loading ? (
-          <div className="flex flex-col gap-0">
-            {[1, 2, 3, 4, 5].map((i) => (
-              <div
-                key={i}
-                className="h-16 mx-4 my-2 rounded-xl animate-pulse"
-                style={{ backgroundColor: 'var(--admin-soft)' }}
-              />
-            ))}
-          </div>
-        ) : reports.length === 0 ? (
-          <div className="py-16 text-center text-sm" style={{ color: 'var(--admin-muted)' }}>
-            No {activeTab.toLowerCase()} reports.
-          </div>
-        ) : (
-          reports.map((report, i) => (
-            <div
-              key={report.id}
-              className={row}
-              style={{ borderTop: i === 0 ? 'none' : '1px solid var(--admin-border)' }}
+      {list.items === null ? (
+        !list.error && (
+          <div aria-busy="true" className="h-32 animate-pulse rounded-control bg-sunken" />
+        )
+      ) : list.items.length === 0 ? (
+        <EmptyState>{tab === 'OPEN' ? 'No open reports.' : 'Nothing here.'}</EmptyState>
+      ) : (
+        <ul className="border-t border-rule">
+          {list.items.map((r) => (
+            <li
+              key={r.id}
+              className="grid gap-3 border-b border-rule py-4 md:grid-cols-[minmax(0,1fr)_auto] md:items-start"
             >
-              {/* Resource */}
-              <div className="col-span-4 min-w-0">
-                <Link
-                  href={`/resources/${report.resource.slug}`}
-                  target="_blank"
-                  className="text-sm font-medium truncate block hover:text-blue-600 transition-colors"
-                  style={{ color: 'var(--admin-text)' }}
-                >
-                  {report.resource.title}
-                </Link>
-                <p className="text-xs truncate" style={{ color: 'var(--admin-muted)' }}>
-                  {report.resource.type.replace('_', ' ')}
-                </p>
-                {report.details && (
-                  <p
-                    className="text-xs mt-1 italic line-clamp-2"
-                    style={{ color: 'var(--admin-muted)' }}
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <StatusPill
+                    tone={
+                      r.reason === 'COPYRIGHT' || r.reason === 'INAPPROPRIATE' ? 'error' : 'warning'
+                    }
                   >
-                    &ldquo;{report.details}&rdquo;
-                  </p>
+                    {REASONS[r.reason] ?? r.reason}
+                  </StatusPill>
+                  {r.status !== 'OPEN' && (
+                    <StatusPill tone={r.status === 'RESOLVED' ? 'success' : 'neutral'}>
+                      {r.status === 'RESOLVED' ? 'Resolved' : 'Dismissed'}
+                    </StatusPill>
+                  )}
+                </div>
+                <h2 className="mt-1.5 font-semibold">
+                  <Link href={`/resources/${r.resource.slug}`} className="hover:underline">
+                    {r.resource.title}
+                  </Link>
+                </h2>
+                <TypeLabel type={r.resource.type} className="mt-0.5" />
+                {r.details && (
+                  <blockquote className="mt-2 max-w-[65ch] border-l-2 border-rule pl-3 text-sm">
+                    {r.details}
+                  </blockquote>
                 )}
-              </div>
-
-              {/* Reason badge */}
-              <div className="col-span-2">
-                <span
-                  className="text-xs font-semibold px-2 py-1 rounded-lg"
-                  style={{ backgroundColor: '#fef3c7', color: '#92400e' }}
-                >
-                  {REASON_LABELS[report.reason] ?? report.reason}
-                </span>
-              </div>
-
-              {/* Reporter */}
-              <div className="col-span-3 min-w-0">
-                <p
-                  className="text-xs font-semibold truncate"
-                  style={{ color: 'var(--admin-text)' }}
-                >
-                  {report.reportedBy.name}
-                </p>
-                <p className="text-xs truncate" style={{ color: 'var(--admin-muted)' }}>
-                  {report.reportedBy.email}
+                <p className="mt-2 text-xs text-ink-2">
+                  {r.reportedBy.name} · {shortDate(r.createdAt)}
                 </p>
               </div>
-
-              {/* Date */}
-              <div className="col-span-1 text-xs" style={{ color: 'var(--admin-muted)' }}>
-                {fmt(report.createdAt)}
-              </div>
-
-              {/* Actions */}
-              <div className="col-span-2 flex items-center justify-center gap-1.5">
-                {activeTab === 'OPEN' || activeTab === 'ALL' ? (
-                  <>
-                    <button
-                      onClick={() => handleAction(report.id, 'RESOLVED')}
-                      disabled={acting === report.id}
-                      className="text-xs px-2.5 py-1.5 rounded-lg font-medium disabled:opacity-50 transition-colors"
-                      style={{ backgroundColor: '#dcfce7', color: '#166534' }}
-                    >
-                      {acting === report.id ? '...' : 'Resolve'}
-                    </button>
-                    <button
-                      onClick={() => handleAction(report.id, 'DISMISSED')}
-                      disabled={acting === report.id}
-                      className="text-xs px-2.5 py-1.5 rounded-lg font-medium disabled:opacity-50 transition-colors"
-                      style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-muted)' }}
-                    >
-                      {acting === report.id ? '...' : 'Dismiss'}
-                    </button>
-                  </>
-                ) : (
-                  <span
-                    className="text-xs px-2.5 py-1.5 rounded-lg"
-                    style={{
-                      backgroundColor:
-                        report.status === 'RESOLVED' ? '#dcfce7' : 'var(--admin-soft)',
-                      color: report.status === 'RESOLVED' ? '#166534' : 'var(--admin-muted)',
-                    }}
+              {r.status === 'OPEN' && (
+                <div className="flex flex-wrap gap-2 md:justify-end">
+                  <Button size="sm" onClick={() => decide(r, 'RESOLVED')} disabled={busy === r.id}>
+                    Resolve
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => decide(r, 'DISMISSED')}
+                    disabled={busy === r.id}
                   >
-                    {report.status === 'RESOLVED' ? 'Resolved' : 'Dismissed'}
-                  </span>
-                )}
-              </div>
-            </div>
-          ))
-        )}
-      </div>
-
-      {/* Pagination */}
-      {pages > 1 && (
-        <div className="flex items-center justify-end gap-2">
-          <button
-            onClick={() => setPage((p) => Math.max(1, p - 1))}
-            disabled={page <= 1 || loading}
-            className="text-xs px-3 py-1.5 rounded-xl font-semibold disabled:opacity-50"
-            style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-text)' }}
-          >
-            Prev
-          </button>
-          <span className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-            Page {page} of {pages}
-          </span>
-          <button
-            onClick={() => setPage((p) => Math.min(pages, p + 1))}
-            disabled={page >= pages || loading}
-            className="text-xs px-3 py-1.5 rounded-xl font-semibold disabled:opacity-50"
-            style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-text)' }}
-          >
-            Next
-          </button>
-        </div>
+                    Dismiss
+                  </Button>
+                </div>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
-    </div>
+      {list.pages > 1 && (
+        <Pagination
+          className="mt-4"
+          currentPage={list.page}
+          totalPages={list.pages}
+          onPageChange={list.setPage}
+        />
+      )}
+    </>
   );
 }

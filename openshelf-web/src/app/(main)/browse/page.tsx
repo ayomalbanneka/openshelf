@@ -1,89 +1,67 @@
 import { Suspense } from 'react';
-import { ResourceGrid } from '@/components/resource/ResourceGrid';
-import { BrowseFilters } from '@/components/resource/BrowseFilters';
-import { CategoryChips } from '@/components/resource/CategoryChips';
-import { ContinueReading } from '@/components/resource/ContinueReading';
-import { serverApi } from '@/lib/server-api';
 import type { Metadata } from 'next';
+import { serverApi } from '@/lib/server-api';
+import { Container } from '@/components/ui/Container';
+import { ContinueReading } from '@/components/resource/ContinueReading';
+import { TypeTabs } from '@/components/browse/TypeTabs';
+import { FilterSidebar } from '@/components/browse/BrowseFilters';
+import {
+  BrowseResults,
+  BrowseResultsSkeleton,
+  resolveView,
+} from '@/components/browse/BrowseResults';
+import { TYPE_META } from '@/lib/resource-meta';
+import type { BrowseParams } from '@/lib/browse-params';
+import type { ResourceType } from '@/types';
 
-type Props = { searchParams: Promise<{ q?: string; type?: string; category?: string }> };
+type Props = { searchParams: Promise<BrowseParams> };
 
-export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const { q, type, category } = await searchParams;
-
-  let title = 'Browse Resources';
-  const parts: string[] = [];
-  if (q) parts.push(`"${q}"`);
-  if (type) parts.push(type.toLowerCase());
-  if (category) parts.push(category);
-  if (parts.length) title = `Browse ${parts.join(', ')}`;
-
-  const description = q
-    ? `Search results for "${q}" in the OpenShelf free library.`
-    : 'Browse thousands of free books, research papers, audio recordings, and courses on OpenShelf.';
-
-  return {
-    title,
-    description,
-    // Don't index filtered/search result pages — prevents duplicate content
-    robots: q || type || category ? { index: false, follow: true } : { index: true, follow: true },
-  };
+function heading(type?: string) {
+  if (type && type in TYPE_META) return TYPE_META[type as ResourceType].plural;
+  return 'Browse the library';
 }
 
-function GridSkeleton() {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-4">
-      {Array.from({ length: 15 }).map((_, i) => (
-        <div
-          key={i}
-          className="rounded-xl animate-pulse"
-          style={{ aspectRatio: '2/3', backgroundColor: 'hsl(var(--muted))' }}
-        />
-      ))}
-    </div>
-  );
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const { type, category, language, subject, year, page } = await searchParams;
+  const filtered = Boolean(category || language || subject || year || page);
+  return {
+    title: type ? `${heading(type)}` : 'Browse resources',
+    description:
+      'Browse free books, courses, exam papers, documents and audio shared by the OpenShelf community.',
+    // Filtered combinations would be duplicate content; type pages stay indexable.
+    robots: filtered ? { index: false, follow: true } : { index: true, follow: true },
+  };
 }
 
 export default async function BrowsePage({ searchParams }: Props) {
   const params = await searchParams;
   const categoriesResult = await serverApi.categories.list().catch(() => []);
   const categories = Array.isArray(categoriesResult) ? categoriesResult : [];
+  const unfiltered = !params.type && !params.category && !params.language && !params.page;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold tracking-tight mb-0.5">Browse the library</h1>
-        <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          Discover books, courses, exam papers and documents from around the world.
-        </p>
-      </div>
+    <Container className="py-6 sm:py-10">
+      <h1 className="mb-5 font-display text-4xl font-semibold tracking-tight">
+        {heading(params.type)}
+      </h1>
 
-      {/* Continue reading — only shows if user has in-progress items */}
-      <ContinueReading />
+      {unfiltered && <ContinueReading />}
 
-      {/* Category chips row */}
-      {categories.length > 0 && (
-        <CategoryChips
-          categories={categories}
-          activeCategory={params.category || ''}
-          searchParams={params}
-        />
-      )}
+      <TypeTabs params={params} />
 
-      <div className="flex flex-col lg:flex-row gap-8 mt-6">
-        {/* Sidebar */}
-        <aside className="lg:w-48 shrink-0">
-          <BrowseFilters searchParams={params} />
-        </aside>
-
-        {/* Grid */}
-        <section className="flex-1 min-w-0">
-          <Suspense fallback={<GridSkeleton />}>
-            <ResourceGrid searchParams={searchParams} />
+      <div className="mt-2 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
+        <div className="lg:pt-6">
+          <FilterSidebar params={params} categories={categories} />
+        </div>
+        <section aria-label="Results">
+          <Suspense
+            key={JSON.stringify(params)}
+            fallback={<BrowseResultsSkeleton view={resolveView(params.view)} />}
+          >
+            <BrowseResults params={params} categories={categories} />
           </Suspense>
         </section>
       </div>
-    </div>
+    </Container>
   );
 }

@@ -1,197 +1,297 @@
-@import url("https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&display=swap");
-@import "tailwindcss";
+@import 'tailwindcss';
+
+/* next-themes puts .dark on <html>; make Tailwind's dark: follow it instead of the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* ─────────────────────────────────────────────────────────────
+   Design tokens: the card catalogue.
+   Paper and ink, one highlighter, five type colours. Components
+   reference these through Tailwind utilities (bg-paper, text-ink,
+   border-rule, bg-type-book …) and never use raw colours.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --paper: #f7f6f2;
+  --surface: #ffffff;
+  --sunken: #efede7;
+  --ink: #1a2226;
+  --ink-2: #545e63;
+  --rule: #dad7cf;
+  --field: #7d868a;
+  --highlight: #f2d53c;
+  --status-error: #b3261e;
+  --status-success: #1e6b45;
+  --status-warning: #8a5400;
+  --type-book: #2f5d8a;
+  --type-course: #3f6e4a;
+  --type-exam: #8a5f00;
+  --type-document: #5e6468;
+  --type-audio: #8a3e62;
+
+  --ease-in-ui: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-ui: cubic-bezier(0.4, 0, 1, 1);
+  --dur-press: 100ms;
+  --dur-state: 160ms;
+  --dur-enter: 220ms;
+  --dur-sheet: 280ms;
+
+  --tabbar-h: 56px;
+  --topbar-h: 56px;
+  color-scheme: light;
+}
+
+/* "Reading room at night": warm charcoal, not pure black. */
+.dark {
+  --paper: #15181a;
+  --surface: #1e2225;
+  --sunken: #23282b;
+  --ink: #ece9e2;
+  --ink-2: #a3a9ac;
+  --rule: #2c3236;
+  --field: #6e777b;
+  --highlight: #e3c431;
+  --status-error: #f28b7f;
+  --status-success: #6fc79a;
+  --status-warning: #e2b04f;
+  --type-book: #7fa8d1;
+  --type-course: #86b48f;
+  --type-exam: #d7a63a;
+  --type-document: #a7aeb2;
+  --type-audio: #d08aae;
+  color-scheme: dark;
+}
 
 @theme inline {
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-border: hsl(var(--border));
-  --color-ring: hsl(var(--ring));
-  --color-card: hsl(var(--background));
+  --color-paper: var(--paper);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-rule: var(--rule);
+  --color-field: var(--field);
+  --color-highlight: var(--highlight);
+  --color-error: var(--status-error);
+  --color-success: var(--status-success);
+  --color-warning: var(--status-warning);
+  --color-type-book: var(--type-book);
+  --color-type-course: var(--type-course);
+  --color-type-exam: var(--type-exam);
+  --color-type-document: var(--type-document);
+  --color-type-audio: var(--type-audio);
+
+  --font-sans:
+    var(--font-ui), var(--font-sinhala), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-newsreader), var(--font-sinhala), var(--font-tamil), Georgia, serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
+
+  --radius-cover: 2px;
+  --radius-control: 6px;
+
+  --ease-in-ui: cubic-bezier(0.2, 0, 0, 1);
+  --ease-out-ui: cubic-bezier(0.4, 0, 1, 1);
+}
+
+/* Type scale: 13, 15, 16/17, 20, 24, 30, 38, 48. Nothing a user reads is below 13 px,
+   so text-xs is redefined to 13 px; text-micro (12 px) is for decorative labels only. */
+@theme {
+  --text-micro: 0.75rem;
+  --text-micro--line-height: 1rem;
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-base: clamp(1rem, 0.96rem + 0.2vw, 1.0625rem);
+  --text-base--line-height: 1.55;
+  --text-lg: 1.125rem;
+  --text-lg--line-height: 1.5;
+  --text-xl: 1.25rem;
+  --text-xl--line-height: 1.35;
+  --text-2xl: 1.5rem;
+  --text-2xl--line-height: 1.25;
+  --text-3xl: clamp(1.5rem, 1.2rem + 1.2vw, 1.875rem);
+  --text-3xl--line-height: 1.15;
+  --text-4xl: clamp(1.875rem, 1.4rem + 1.9vw, 2.375rem);
+  --text-4xl--line-height: 1.15;
+  --text-5xl: clamp(2.375rem, 1.8rem + 2.4vw, 3rem);
+  --text-5xl--line-height: 1.1;
+
+  --breakpoint-sm: 40rem;
+  --breakpoint-lg: 64rem;
+  --breakpoint-xl: 90rem;
 }
 
 @layer base {
-  :root {
-    --background: 0 0% 100%;
-    --foreground: 222 47% 11%;
-    --muted: 210 40% 96%;
-    --muted-foreground: 215 16% 47%;
-    --border: 214 32% 91%;
-    --ring: 221 83% 53%;
-    --success: 142 71% 45%;
-    --success-bg: 142 70% 95%;
-    --success-border: 141 67% 79%;
-  }
-
-  .dark {
-    --background: 222 47% 7%;
-    --foreground: 210 40% 98%;
-    --muted: 217 33% 17%;
-    --muted-foreground: 215 20% 65%;
-    --border: 217 33% 22%;
-    --ring: 221 83% 53%;
-    --success: 142 72% 50%;
-    --success-bg: 142 30% 15%;
-    --success-border: 142 30% 25%;
-  }
-
   html {
-    scroll-behavior: smooth;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   body {
-    @apply antialiased;
-    background-color: hsl(var(--background));
-    color: hsl(var(--foreground));
+    @apply antialiased font-sans;
+    background-color: var(--paper);
+    color: var(--ink);
+    line-height: 1.55;
+  }
+
+  h1,
+  h2,
+  h3 {
+    line-height: 1.15;
+  }
+
+  /* Links are ink and underlined: findable without colour. Components that are
+     links in a different visual form (tabs, rows, buttons) opt out with no-underline. */
+  .prose-link,
+  .prose-link:visited {
+    color: var(--ink);
+    text-decoration-line: underline;
+    text-decoration-thickness: 1px;
+    text-underline-offset: 3px;
+  }
+
+  ::selection {
+    background-color: var(--highlight);
+    color: #1a2226;
+  }
+
+  /* One focus style for everything: ink outline plus a highlighter halo. */
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+    box-shadow: 0 0 0 6px var(--highlight);
+  }
+
+  :focus:not(:focus-visible) {
+    outline: none;
+  }
+
+  [hidden] {
+    display: none !important;
   }
 }
 
-.admin-theme {
-  --admin-bg: #f6f7fb;
-  --admin-surface: #ffffff;
-  --admin-border: #e2e8f0;
-  --admin-text: #0f172a;
-  --admin-muted: #64748b;
-  --admin-soft: #eef2f7;
-  --admin-accent: #0ea5e9;
-  --admin-accent-strong: #0284c7;
-  --admin-warn: #f59e0b;
-  --admin-success: #16a34a;
-  --admin-danger: #ef4444;
-  --admin-card-shadow: 0 1px 4px rgba(15, 23, 42, 0.08);
-  --admin-shadow: 0 18px 45px rgba(15, 23, 42, 0.12);
-  --admin-sidebar-bg: linear-gradient(165deg, #ffffff 0%, #f8fbff 58%, #eef6ff 100%);
-  --admin-sidebar-accent: linear-gradient(135deg, #0ea5e9, #22c55e);
-  --admin-sidebar-active: rgba(14, 165, 233, 0.22);
-  --admin-sidebar-active-border: #0ea5e9;
-  --admin-sidebar-text: #0f172a;
-  --admin-sidebar-muted: #64748b;
-  --admin-sidebar-divider: rgba(148, 163, 184, 0.28);
-  --admin-sidebar-hover: rgba(14, 165, 233, 0.08);
-  --admin-badge-bg: #f59e0b;
-  --admin-badge-text: #1f2937;
-  --admin-font: "Space Grotesk", "Sora", "Helvetica Neue", sans-serif;
-  color: var(--admin-text);
-  font-family: var(--admin-font);
+@layer utilities {
+  /* A link whose hit area covers the nearest positioned ancestor (the whole card). */
+  .stretched-link::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 0;
+  }
+
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .pb-tabbar {
+    padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom));
+  }
+
+  @media (min-width: 40rem) {
+    .pb-tabbar {
+      padding-bottom: 0;
+    }
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  .cv-auto {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 120px;
+  }
 }
 
-.admin-theme.admin-dark {
-  --admin-bg: #0b0f1a;
-  --admin-surface: #0f172a;
-  --admin-border: #1f2937;
-  --admin-text: #e2e8f0;
-  --admin-muted: #94a3b8;
-  --admin-soft: #111827;
-  --admin-accent: #38bdf8;
-  --admin-accent-strong: #0ea5e9;
-  --admin-warn: #f59e0b;
-  --admin-success: #22c55e;
-  --admin-danger: #f87171;
-  --admin-card-shadow: 0 1px 6px rgba(2, 6, 23, 0.6);
-  --admin-shadow: 0 20px 50px rgba(2, 6, 23, 0.7);
-  --admin-sidebar-bg: linear-gradient(165deg, #0b1220 0%, #0f172a 55%, #0a1f2b 100%);
-  --admin-sidebar-accent: linear-gradient(135deg, #38bdf8, #22c55e);
-  --admin-sidebar-active: rgba(56, 189, 248, 0.2);
-  --admin-sidebar-active-border: #38bdf8;
-  --admin-sidebar-text: #e2e8f0;
-  --admin-sidebar-muted: #94a3b8;
-  --admin-sidebar-divider: rgba(148, 163, 184, 0.16);
-  --admin-sidebar-hover: rgba(255, 255, 255, 0.06);
-  --admin-badge-bg: #fbbf24;
-  --admin-badge-text: #111827;
-}
-
-/* Meilisearch highlight */
+/* Search matches: the highlighter is a background, and text on it is always ink. */
+mark,
 mark.search-highlight {
-  background-color: #fef08a;
-  color: inherit;
-  border-radius: 2px;
+  background-color: var(--highlight);
+  color: #1a2226;
+  border-radius: 1px;
   padding: 0 1px;
   font-style: normal;
 }
 
-.dark mark.search-highlight {
-  background-color: #854d0e;
-  color: #fef9c3;
-}
+/* Motion: only transform and opacity, one thing at a time. */
+@theme {
+  --animate-fade: fade-in 120ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-sheet: sheet-up 280ms cubic-bezier(0.2, 0, 0, 1);
+  --animate-ribbon: ribbon-drop 180ms cubic-bezier(0.34, 1.4, 0.64, 1);
+  --animate-pop: modal-pop 200ms ease-out;
 
-@keyframes pulse-glow {
-  0%,
-  100% {
-    opacity: 0.5;
-    transform: translate(-50%, -50%) scale(1);
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
+    }
   }
-  50% {
-    opacity: 0.85;
-    transform: translate(-50%, -50%) scale(1.08);
-  }
-}
 
-@keyframes shimmer {
-  0% {
-    transform: translateX(-100%);
+  @keyframes sheet-up {
+    from {
+      transform: translateY(100%);
+    }
+    to {
+      transform: translateY(0);
+    }
   }
-  100% {
-    transform: translateX(100%);
-  }
-}
 
-@keyframes gradient-shift {
-  0%,
-  100% {
-    background-position: 0% 50%;
+  /* Bookmark ribbon: drops in from the top when a resource is saved. */
+  @keyframes ribbon-drop {
+    from {
+      transform: scaleY(0);
+    }
+    to {
+      transform: scaleY(1);
+    }
   }
-  50% {
-    background-position: 100% 50%;
-  }
-}
 
-@keyframes modal-fade {
-  from {
-    opacity: 0;
+  @keyframes modal-pop {
+    from {
+      opacity: 0;
+      transform: translateY(16px) scale(0.98);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0) scale(1);
+    }
   }
-  to {
-    opacity: 1;
-  }
-}
-
-@keyframes modal-pop {
-  from {
-    opacity: 0;
-    transform: translateY(16px) scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-.animate-pulse-glow {
-  animation: pulse-glow 6s ease-in-out infinite;
-}
-
-.animate-shimmer {
-  animation: shimmer 2.8s linear infinite;
 }
 
 .modal-overlay {
-  animation: modal-fade 160ms ease-out;
+  animation: fade-in 160ms ease-out;
 }
 
 .modal-panel {
   animation: modal-pop 200ms ease-out;
 }
 
+/* Reduced motion: movement becomes a short fade, or nothing. */
 @media (prefers-reduced-motion: reduce) {
-  html {
-    scroll-behavior: auto;
+  *:not(.animate-spin),
+  *:not(.animate-spin)::before,
+  *:not(.animate-spin)::after {
+    animation-duration: 120ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0ms !important;
+    scroll-behavior: auto !important;
   }
 
-  .animate-pulse-glow,
-  .animate-shimmer,
-  .modal-overlay,
+  .animate-ribbon,
+  .animate-sheet,
+  .animate-pop,
+  dialog[open],
   .modal-panel {
-    animation: none;
+    animation-name: fade-in !important;
+  }
+
+  /* Spinners keep turning (they are status, not decoration); skeleton pulses stop. */
+  .animate-pulse {
+    animation: none !important;
   }
 }

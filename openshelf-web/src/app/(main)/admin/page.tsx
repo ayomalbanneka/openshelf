@@ -1,24 +1,16 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import { useAuthStore } from '@/store/auth.store';
 import { http } from '@/lib/api';
 import { getErrorMessage } from '@/lib/errors';
-import Link from 'next/link';
-import {
-  Users,
-  LibraryBig,
-  Hourglass,
-  Star,
-  Building2,
-  Tags,
-  BookOpen,
-  GraduationCap,
-  FileText,
-  Files,
-  Music4,
-  ArrowRight,
-  ShieldAlert,
-} from 'lucide-react';
+import { PageHeader } from '@/components/ui/PageHeader';
+import { Stat } from '@/components/ui/Stat';
+import { Alert } from '@/components/ui/Alert';
+import { Button, ButtonLink } from '@/components/ui/Button';
+import { StatusPill } from '@/components/ui/StatusPill';
+import { Table, THead, Th, Tr, Td } from '@/components/ui/Table';
+import { TypeLabel } from '@/components/catalog/TypeLabel';
 
 interface Stats {
   totalUsers: number;
@@ -29,7 +21,6 @@ interface Stats {
   totalClubs: number;
   totalTags: number;
 }
-
 interface RecentUpload {
   id: string;
   title: string;
@@ -40,541 +31,286 @@ interface RecentUpload {
   uploadedBy: { id: string; name: string };
   category: { name: string };
 }
-
-interface TypeCount {
-  type: string;
-  _count: number;
-}
-interface RoleCount {
-  role: string;
-  _count: number;
-}
-interface DayCount {
-  date: string;
-  count: number;
+interface Data {
+  stats: Stats;
+  recentUploads: RecentUpload[];
+  resourcesByType?: { type: string; _count: number }[];
+  usersByRole?: { role: string; _count: number }[];
+  uploadsByDay?: { date: string; count: number }[];
 }
 
-const TYPE_ICONS: Record<string, typeof BookOpen> = {
-  BOOK: BookOpen,
-  COURSE: GraduationCap,
-  EXAM_PAPER: FileText,
-  DOCUMENT: Files,
-  AUDIO: Music4,
-};
-const TYPE_COLORS: Record<string, string> = {
-  BOOK: '#0ea5e9',
-  COURSE: '#14b8a6',
-  EXAM_PAPER: '#f59e0b',
-  DOCUMENT: '#22c55e',
-  AUDIO: '#f43f5e',
-};
+const n = (v: number) => Number(v).toLocaleString();
 
-function StatCard({
-  icon: Icon,
-  label,
-  value,
-  sub,
-  color,
-  href,
-}: {
-  icon: typeof Users;
-  label: string;
-  value: number;
-  sub?: string;
-  color: string;
-  href?: string;
-}) {
-  const card = (
-    <div
-      className="rounded-2xl p-5 flex items-start gap-4 transition-all hover:-translate-y-0.5"
-      style={{
-        backgroundColor: 'var(--admin-surface)',
-        boxShadow: 'var(--admin-card-shadow)',
-        border: '1px solid var(--admin-border)',
-      }}
-    >
-      <div
-        className="h-11 w-11 rounded-xl flex items-center justify-center shrink-0"
-        style={{ backgroundColor: `${color}18` }}
-      >
-        <Icon className="h-5 w-5" style={{ color }} />
-      </div>
-      <div className="flex-1 min-w-0">
-        <p className="text-2xl font-bold leading-tight" style={{ color }}>
-          {value.toLocaleString()}
-        </p>
-        <p className="text-sm font-medium mt-0.5" style={{ color: 'var(--admin-muted)' }}>
-          {label}
-        </p>
-        {sub && (
-          <p className="text-xs mt-0.5" style={{ color: 'var(--admin-muted)' }}>
-            {sub}
-          </p>
-        )}
-      </div>
-      <div
-        className="h-1 w-full absolute bottom-0 left-0 rounded-b-2xl"
-        style={{ backgroundColor: color, opacity: 0.3 }}
-      />
-    </div>
-  );
-  return href ? (
-    <Link href={href} className="block relative overflow-hidden">
-      {card}
-    </Link>
-  ) : (
-    <div className="relative overflow-hidden">{card}</div>
-  );
-}
-
-// Mini bar chart
-function BarChart({ data, color }: { data: { label: string; value: number }[]; color: string }) {
-  const max = Math.max(...data.map((d) => d.value), 1);
+/** Seven days of uploads. One series, so no legend; values on hover or focus and in a hidden table. */
+function UploadsByDay({ days }: { days: { label: string; full: string; value: number }[] }) {
+  const max = Math.max(...days.map((d) => d.value), 1);
+  const total = days.reduce((s, d) => s + d.value, 0);
   return (
-    <div className="flex items-end gap-1.5 h-24">
-      {data.map((d) => (
-        <div key={d.label} className="flex-1 flex flex-col items-center gap-1">
+    <figure>
+      <figcaption className="mb-4 flex items-baseline justify-between gap-4">
+        <span className="font-display text-xl font-semibold">Uploads, last 7 days</span>
+        <span className="font-mono text-xs text-ink-2 tabular">{n(total)} total</span>
+      </figcaption>
+      <div className="grid h-36 grid-cols-7 items-end gap-2 border-b border-rule" aria-hidden>
+        {days.map((d) => (
           <div
-            className="w-full rounded-t-md transition-all"
-            style={{
-              height: `${Math.max((d.value / max) * 96, 4)}px`,
-              backgroundColor: color,
-              opacity: 0.85,
-            }}
-          />
-          <span className="text-[9px] font-medium" style={{ color: 'var(--admin-muted)' }}>
-            {d.label}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// Donut segment chart (pure SVG)
-function DonutChart({ segments }: { segments: { label: string; value: number; color: string }[] }) {
-  const total = segments.reduce((s, x) => s + x.value, 0) || 1;
-  const r = 40,
-    cx = 50,
-    cy = 50,
-    stroke = 14;
-  const circumference = 2 * Math.PI * r;
-
-  // Pre-compute offsets to avoid mutation inside render
-  const segmentsWithOffsets = segments.map((seg, i) => {
-    const precedingPct = segments.slice(0, i).reduce((s, x) => s + x.value / total, 0);
-    return { ...seg, pct: seg.value / total, offsetPct: precedingPct };
-  });
-
-  return (
-    <div className="flex items-center gap-6">
-      <svg viewBox="0 0 100 100" className="h-28 w-28 shrink-0 -rotate-90">
-        {segmentsWithOffsets.map((seg) => {
-          const dashArray = `${seg.pct * circumference} ${circumference}`;
-          const dashOffset = -seg.offsetPct * circumference;
-          return (
-            <circle
-              key={seg.label}
-              cx={cx}
-              cy={cy}
-              r={r}
-              fill="none"
-              stroke={seg.color}
-              strokeWidth={stroke}
-              strokeDasharray={dashArray}
-              strokeDashoffset={dashOffset}
-            />
-          );
-        })}
-      </svg>
-      <div className="flex flex-col gap-2">
-        {segments.map((seg) => (
-          <div key={seg.label} className="flex items-center gap-2">
-            <div
-              className="h-2.5 w-2.5 rounded-full shrink-0"
-              style={{ backgroundColor: seg.color }}
-            />
-            <span className="text-xs" style={{ color: 'var(--admin-muted)' }}>
-              {seg.label}{' '}
-              <span className="font-semibold" style={{ color: 'var(--admin-text)' }}>
-                {seg.value}
-              </span>
+            key={d.full}
+            className="group relative flex h-full flex-col justify-end"
+            tabIndex={-1}
+          >
+            <span className="pointer-events-none absolute -top-1 left-1/2 z-10 hidden -translate-x-1/2 -translate-y-full whitespace-nowrap rounded-control bg-ink px-2 py-1 text-xs text-paper group-hover:block">
+              {d.full}: {d.value}
             </span>
+            <div
+              className="mx-auto w-full max-w-10 rounded-t-[4px] bg-ink"
+              style={{
+                height: d.value ? `${(d.value / max) * 100}%` : '2px',
+                opacity: d.value ? 1 : 0.25,
+              }}
+            />
           </div>
         ))}
       </div>
-    </div>
+      <div
+        className="mt-1.5 grid grid-cols-7 gap-2 text-center font-mono text-xs text-ink-2"
+        aria-hidden
+      >
+        {days.map((d) => (
+          <span key={d.full}>{d.label}</span>
+        ))}
+      </div>
+      <table className="sr-only">
+        <caption>Uploads per day</caption>
+        <tbody>
+          {days.map((d) => (
+            <tr key={d.full}>
+              <th scope="row">{d.full}</th>
+              <td>{d.value}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </figure>
   );
 }
 
-export default function AdminPage() {
+/** Resources per type as labelled horizontal bars. The label and number carry the data; the bar is a guide. */
+function ByType({ rows }: { rows: { type: string; value: number }[] }) {
+  const max = Math.max(...rows.map((r) => r.value), 1);
+  return (
+    <figure>
+      <figcaption className="mb-4 font-display text-xl font-semibold">Resources by type</figcaption>
+      <dl className="flex flex-col gap-3">
+        {rows.map((r) => (
+          <div
+            key={r.type}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-3 gap-y-1 text-sm"
+          >
+            <dt>
+              <TypeLabel type={r.type} className="text-sm text-ink [&_svg]:text-ink-2" />
+            </dt>
+            <dd className="font-mono tabular">{n(r.value)}</dd>
+            <dd className="col-span-2 h-2 rounded-full bg-sunken" aria-hidden>
+              <div
+                className="h-full rounded-full bg-ink"
+                style={{ width: `${(r.value / max) * 100}%` }}
+              />
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </figure>
+  );
+}
+
+export default function AdminDashboard() {
   const { user } = useAuthStore();
-  const [stats, setStats] = useState<Stats | null>(null);
-  const [recent, setRecent] = useState<RecentUpload[]>([]);
-  const [typeData, setTypeData] = useState<TypeCount[]>([]);
-  const [roleData, setRoleData] = useState<RoleCount[]>([]);
-  const [dayData, setDayData] = useState<DayCount[]>([]);
-  const [loading, setLoading] = useState(true);
+  const isAdmin = user?.role === 'ADMIN';
+  const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState('');
 
-  const fetchStats = () => {
-    if (!user) return;
-    setLoading(true);
-    setError('');
+  const load = useCallback(() => {
     http
       .get('/admin/stats')
       .then((r) => {
-        setStats(r.data.stats);
-        setRecent(r.data.recentUploads);
-        setTypeData(r.data.resourcesByType || []);
-        setRoleData(r.data.usersByRole || []);
-        setDayData(r.data.uploadsByDay || []);
+        setData(r.data);
+        setError('');
       })
-      .catch((err) => setError(getErrorMessage(err, 'Failed to load dashboard')))
-      .finally(() => setLoading(false));
-  };
+      .catch((err) => setError(getErrorMessage(err, "Couldn't load the dashboard.")));
+  }, []);
 
-  useEffect(() => {
-    fetchStats();
-  }, [user]);
+  useEffect(load, [load]);
 
-  if (loading) {
+  const header = <PageHeader eyebrow={isAdmin ? 'Admin' : 'Moderation'} title="Dashboard" />;
+
+  if (error && !data) {
     return (
-      <div className="flex flex-col gap-5">
-        <div className="h-8 w-48 rounded-xl animate-pulse" style={{ backgroundColor: '#e2e8f0' }} />
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          {[1, 2, 3, 4, 5, 6, 7].map((i) => (
-            <div
-              key={i}
-              className="h-24 rounded-2xl animate-pulse"
-              style={{ backgroundColor: '#e2e8f0' }}
-            />
+      <>
+        {header}
+        <Alert
+          tone="error"
+          action={
+            <Button variant="secondary" size="sm" onClick={load}>
+              Try again
+            </Button>
+          }
+        >
+          {error}
+        </Alert>
+      </>
+    );
+  }
+
+  if (!data) {
+    return (
+      <div aria-busy="true">
+        {header}
+        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="h-[6.5rem] animate-pulse rounded-control bg-sunken" />
           ))}
         </div>
       </div>
     );
   }
 
-  if (error && !stats) {
-    return (
-      <div className="flex flex-col gap-4">
-        <div
-          className="text-sm rounded-xl px-4 py-3"
-          style={{ backgroundColor: '#fee2e2', color: '#991b1b' }}
-        >
-          {error}
-        </div>
-        <button
-          onClick={fetchStats}
-          className="text-xs px-3 py-1.5 rounded-xl font-semibold"
-          style={{ backgroundColor: 'var(--admin-soft)', color: 'var(--admin-text)' }}
-        >
-          Retry
-        </button>
-      </div>
-    );
-  }
-
-  if (!stats) return null;
-
-  const isAdmin = user?.role === 'ADMIN';
-
-  // Last 7 days bar chart data
+  const { stats, recentUploads = [] } = data;
   const today = new Date();
-  const chartDays = Array.from({ length: 7 }, (_, i) => {
+  const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date(today);
     d.setDate(d.getDate() - (6 - i));
-    const key = d.toISOString().split('T')[0];
-    const found = dayData.find((x) => String(x.date).startsWith(key));
+    const key = d.toISOString().slice(0, 10);
+    const found = data.uploadsByDay?.find((x) => String(x.date).startsWith(key));
     return {
-      label: d.toLocaleDateString('en', { weekday: 'short' }).slice(0, 2),
+      label: d.toLocaleDateString(undefined, { weekday: 'narrow' }),
+      full: d.toLocaleDateString(undefined, { weekday: 'long', month: 'short', day: 'numeric' }),
       value: Number(found?.count ?? 0),
     };
   });
-  const hasUploadsThisWeek = chartDays.some((d) => d.value > 0);
-
-  const typeSegments = typeData.map((t) => ({
-    label: t.type.replace('_', ' '),
-    value: Number(t._count),
-    color: TYPE_COLORS[t.type] ?? '#94a3b8',
-  }));
-
-  const roleSegments = roleData.map((r) => ({
-    label: r.role,
-    value: Number(r._count),
-    color: r.role === 'ADMIN' ? '#dc2626' : r.role === 'MODERATOR' ? '#d97706' : '#2563eb',
-  }));
+  const byType = (data.resourcesByType ?? [])
+    .map((t) => ({ type: t.type, value: Number(t._count) }))
+    .sort((a, b) => b.value - a.value);
+  const roles = data.usersByRole ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold" style={{ color: 'var(--admin-text)' }}>
-            Dashboard
-          </h1>
-          <p className="text-sm mt-0.5" style={{ color: 'var(--admin-muted)' }}>
-            Welcome back, {user?.name?.split(' ')[0]}. Here&apos;s what&apos;s happening.
-          </p>
-        </div>
-        <div
-          className="text-xs px-3 py-1.5 rounded-full font-semibold"
-          style={
-            user?.role === 'ADMIN'
-              ? { backgroundColor: '#fee2e2', color: '#991b1b' }
-              : { backgroundColor: '#fef3c7', color: '#92400e' }
+    <>
+      {header}
+
+      {stats.pendingResources > 0 && (
+        <Alert
+          tone="warning"
+          className="mb-6"
+          title={`${n(stats.pendingResources)} ${stats.pendingResources === 1 ? 'upload is' : 'uploads are'} waiting for review`}
+          action={
+            <ButtonLink href="/admin/pending" size="sm">
+              Review
+            </ButtonLink>
           }
         >
-          {user?.role}
-        </div>
-      </div>
-
-      {/* Pending banner */}
-      {stats.pendingResources > 0 && (
-        <div
-          className="flex items-center justify-between p-4 rounded-2xl"
-          style={{ backgroundColor: '#fff7ed', border: '1px solid #fed7aa' }}
-        >
-          <div className="flex items-center gap-3">
-            <div
-              className="h-9 w-9 rounded-xl flex items-center justify-center shrink-0"
-              style={{ backgroundColor: '#fef3c7' }}
-            >
-              <ShieldAlert className="h-5 w-5" style={{ color: '#f59e0b' }} />
-            </div>
-            <div>
-              <p className="text-sm font-semibold" style={{ color: '#92400e' }}>
-                {stats.pendingResources} resource{stats.pendingResources !== 1 ? 's' : ''} awaiting
-                review
-              </p>
-              <p className="text-xs" style={{ color: '#b45309' }}>
-                Review and approve to make them visible to all users.
-              </p>
-            </div>
-          </div>
-          <Link
-            href="/admin/pending"
-            className="px-4 py-2 rounded-xl text-sm font-semibold text-white shrink-0 transition-opacity hover:opacity-90"
-            style={{ backgroundColor: '#f59e0b' }}
-          >
-            Review now →
-          </Link>
-        </div>
+          They stay hidden until someone approves them.
+        </Alert>
       )}
 
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <StatCard
-          icon={Users}
-          label="Total users"
-          value={stats.totalUsers}
-          color="#2563eb"
-          href={isAdmin ? '/admin/users' : undefined}
+      <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+        <Stat
+          label="Pending"
+          value={n(stats.pendingResources)}
+          href="/admin/pending"
+          attention={stats.pendingResources > 0}
         />
-        <StatCard
-          icon={LibraryBig}
+        <Stat
           label="Resources"
-          value={stats.totalResources}
-          color="#059669"
-          sub={`${stats.publishedResources} published`}
+          value={n(stats.totalResources)}
+          note={`${n(stats.publishedResources)} published`}
           href={isAdmin ? '/admin/resources' : undefined}
         />
-        <StatCard
-          icon={Hourglass}
-          label="Pending review"
-          value={stats.pendingResources}
-          color="#d97706"
-          href="/admin/pending"
+        <Stat
+          label="Users"
+          value={n(stats.totalUsers)}
+          href={isAdmin ? '/admin/users' : undefined}
         />
-        <StatCard icon={Star} label="Total reviews" value={stats.totalReviews} color="#06b6d4" />
+        <Stat label="Reviews" value={n(stats.totalReviews)} />
         {isAdmin && (
           <>
-            <StatCard
-              icon={Building2}
-              label="Reading clubs"
-              value={stats.totalClubs}
-              color="#db2777"
-              href="/admin/clubs"
-            />
-            <StatCard
-              icon={Tags}
-              label="Tags"
-              value={stats.totalTags}
-              color="#0891b2"
-              href="/admin/tags"
-            />
+            <Stat label="Clubs" value={n(stats.totalClubs)} href="/admin/clubs" />
+            <Stat label="Tags" value={n(stats.totalTags)} href="/admin/tags" />
           </>
         )}
       </div>
 
-      {/* Charts row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Uploads this week */}
-        <div
-          className="rounded-2xl p-5 lg:col-span-2"
-          style={{
-            backgroundColor: 'var(--admin-surface)',
-            border: '1px solid var(--admin-border)',
-            boxShadow: 'var(--admin-card-shadow)',
-          }}
-        >
-          <div className="flex items-center justify-between mb-5">
-            <div>
-              <p className="text-sm font-bold" style={{ color: 'var(--admin-text)' }}>
-                Uploads this week
-              </p>
-              <p className="text-xs mt-0.5" style={{ color: 'var(--admin-muted)' }}>
-                New resources uploaded per day
-              </p>
-            </div>
-            <span
-              className="text-xs px-2.5 py-1 rounded-full font-medium"
-              style={{ backgroundColor: '#eff6ff', color: '#2563eb' }}
-            >
-              Last 7 days
-            </span>
-          </div>
-          <BarChart data={chartDays} color="#2563eb" />
-          {!hasUploadsThisWeek && (
-            <p className="text-xs mt-3" style={{ color: 'var(--admin-muted)' }}>
-              No uploads this week.
-            </p>
-          )}
-        </div>
-
-        {/* Resource types */}
-        {typeSegments.length > 0 && (
-          <div
-            className="rounded-2xl p-5"
-            style={{
-              backgroundColor: 'var(--admin-surface)',
-              border: '1px solid var(--admin-border)',
-              boxShadow: 'var(--admin-card-shadow)',
-            }}
-          >
-            <p className="text-sm font-bold mb-1" style={{ color: 'var(--admin-text)' }}>
-              Resource types
-            </p>
-            <p className="text-xs mb-4" style={{ color: 'var(--admin-muted)' }}>
-              Published resources by type
-            </p>
-            <DonutChart segments={typeSegments} />
-          </div>
-        )}
+      <div className="mt-10 grid gap-10 lg:grid-cols-2">
+        <UploadsByDay days={days} />
+        {byType.length > 0 && <ByType rows={byType} />}
       </div>
 
-      {/* Bottom row */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-        {/* Recent uploads table */}
-        <div
-          className="rounded-2xl overflow-hidden lg:col-span-2"
-          style={{
-            backgroundColor: 'var(--admin-surface)',
-            border: '1px solid var(--admin-border)',
-            boxShadow: 'var(--admin-card-shadow)',
-          }}
-        >
-          <div
-            className="flex items-center justify-between px-5 py-4"
-            style={{ borderBottom: '1px solid var(--admin-border)' }}
-          >
-            <p className="text-sm font-bold" style={{ color: 'var(--admin-text)' }}>
-              Recent uploads
-            </p>
-            <Link
-              href="/admin/pending"
-              className="text-xs font-medium"
-              style={{ color: 'var(--admin-link)' }}
-            >
-              View pending →
+      {isAdmin && roles.length > 0 && (
+        <section aria-labelledby="roles" className="mt-10">
+          <h2 id="roles" className="mb-3 font-display text-xl font-semibold">
+            Accounts by role
+          </h2>
+          <dl className="flex flex-wrap gap-x-10 gap-y-3">
+            {roles.map((r) => (
+              <div key={r.role} className="flex flex-col-reverse">
+                <dt className="text-sm capitalize text-ink-2">{r.role.toLowerCase()}</dt>
+                <dd className="font-display text-2xl font-semibold tabular">{n(r._count)}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      <section className="mt-10">
+        <div className="mb-3 flex items-baseline justify-between gap-4">
+          <h2 id="recent" className="font-display text-xl font-semibold">
+            Recent uploads
+          </h2>
+          {isAdmin && (
+            <Link href="/admin/resources" className="text-sm prose-link">
+              All resources
             </Link>
-          </div>
-
-          {recent.length === 0 ? (
-            <div className="py-12 text-center text-sm" style={{ color: 'var(--admin-muted)' }}>
-              No uploads yet.
-            </div>
-          ) : (
-            <div className="divide-y" style={{ borderColor: 'var(--admin-border)' }}>
-              {recent.map((r) => (
-                <div key={r.id} className="flex items-center gap-4 px-5 py-3">
-                  {/* Type icon */}
-                  <div
-                    className="h-9 w-9 rounded-lg flex items-center justify-center text-base shrink-0"
-                    style={{ backgroundColor: `${TYPE_COLORS[r.type] ?? '#94a3b8'}15` }}
-                  >
-                    {(() => {
-                      const Icon = TYPE_ICONS[r.type] ?? FileText;
-                      return (
-                        <Icon
-                          className="h-4 w-4"
-                          style={{ color: TYPE_COLORS[r.type] ?? '#94a3b8' }}
-                        />
-                      );
-                    })()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <Link
-                      href={`/resources/${r.slug}`}
-                      className="text-sm font-medium hover:text-blue-600 transition-colors truncate block"
-                      style={{ color: 'var(--admin-text)' }}
-                    >
-                      {r.title}
-                    </Link>
-                    <p className="text-xs mt-0.5 truncate" style={{ color: 'var(--admin-muted)' }}>
-                      {r.uploadedBy.name} · {r.category.name}
-                    </p>
-                  </div>
-                  <span
-                    className="text-[10px] font-semibold px-2 py-0.5 rounded-full shrink-0"
-                    style={
-                      r.isPublished
-                        ? { backgroundColor: '#dcfce7', color: '#166534' }
-                        : { backgroundColor: '#fef3c7', color: '#92400e' }
-                    }
-                  >
-                    {r.isPublished ? 'Published' : 'Pending'}
-                  </span>
-                </div>
-              ))}
-            </div>
           )}
         </div>
-
-        {/* User roles breakdown */}
-        {isAdmin && roleSegments.length > 0 && (
-          <div
-            className="rounded-2xl p-5"
-            style={{
-              backgroundColor: 'var(--admin-surface)',
-              border: '1px solid var(--admin-border)',
-              boxShadow: 'var(--admin-card-shadow)',
-            }}
-          >
-            <p className="text-sm font-bold mb-1" style={{ color: 'var(--admin-text)' }}>
-              User roles
-            </p>
-            <p className="text-xs mb-4" style={{ color: 'var(--admin-muted)' }}>
-              Breakdown by account type
-            </p>
-            <DonutChart segments={roleSegments} />
-
-            <div
-              className="mt-5 pt-4 flex flex-col gap-2"
-              style={{ borderTop: '1px solid #f1f5f9' }}
-            >
-              <Link
-                href="/admin/users"
-                className="flex items-center justify-between text-sm font-medium px-3 py-2 rounded-xl transition-colors hover:bg-slate-50"
-                style={{ color: '#2563eb' }}
-              >
-                <span>Manage users</span>
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-            </div>
-          </div>
-        )}
-      </div>
-    </div>
+        <Table label="Recent uploads" minWidth="44rem">
+          <THead>
+            <tr>
+              <Th>Title</Th>
+              <Th>Type</Th>
+              <Th>Uploaded by</Th>
+              <Th>Status</Th>
+              <Th className="text-right">Added</Th>
+            </tr>
+          </THead>
+          <tbody>
+            {recentUploads.map((r) => (
+              <Tr key={r.id}>
+                <Td className="max-w-[20rem]">
+                  <Link
+                    href={r.isPublished ? `/resources/${r.slug}` : '/admin/pending'}
+                    className="block truncate font-semibold hover:underline"
+                  >
+                    {r.title}
+                  </Link>
+                </Td>
+                <Td>
+                  <TypeLabel type={r.type} />
+                </Td>
+                <Td className="text-ink-2">{r.uploadedBy?.name}</Td>
+                <Td>
+                  <StatusPill tone={r.isPublished ? 'success' : 'warning'}>
+                    {r.isPublished ? 'Published' : 'Pending'}
+                  </StatusPill>
+                </Td>
+                <Td className="whitespace-nowrap text-right text-ink-2 tabular">
+                  {new Date(r.createdAt).toLocaleDateString(undefined, {
+                    month: 'short',
+                    day: 'numeric',
+                  })}
+                </Td>
+              </Tr>
+            ))}
+          </tbody>
+        </Table>
+      </section>
+    </>
   );
 }

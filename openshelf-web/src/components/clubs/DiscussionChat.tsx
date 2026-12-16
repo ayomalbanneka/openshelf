@@ -1,13 +1,20 @@
 'use client';
-import { useState, useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { ArrowUp, ChevronLeft } from 'lucide-react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import Link from 'next/link';
 import { getErrorMessage } from '@/lib/errors';
+import { Container } from '@/components/ui/Container';
+import { Alert } from '@/components/ui/Alert';
+import { Button } from '@/components/ui/Button';
+import { Avatar } from '@/components/shell/Avatar';
 
 interface Author {
   id: string;
   name: string;
+  avatarUrl?: string;
 }
 
 interface Comment {
@@ -17,51 +24,83 @@ interface Comment {
   author: Author;
 }
 
-interface Resource {
-  id: string;
-  title: string;
-  slug: string;
-  type: string;
-}
-
 interface Discussion {
   id: string;
   title: string;
   body: string;
   createdAt: string;
   author: Author;
-  resource?: Resource;
+  resource?: { id: string; title: string; slug: string; type: string };
   _count: { comments: number };
 }
 
-interface Props {
+const when = (iso: string) =>
+  new Date(iso).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+
+function Message({
+  author,
+  at,
+  body,
+  you,
+}: {
+  author: Author;
+  at: string;
+  body: string;
+  you: boolean;
+}) {
+  return (
+    <article className="flex gap-3 py-3">
+      <Avatar
+        name={author.name}
+        src={author.avatarUrl}
+        className="mt-0.5 size-8 shrink-0 text-sm"
+      />
+      <div className="min-w-0 flex-1">
+        <header className="flex flex-wrap items-baseline gap-x-2">
+          <Link href={`/user/${author.id}`} className="text-sm font-semibold hover:underline">
+            {author.name}
+          </Link>
+          {you && <span className="text-xs text-ink-2">(you)</span>}
+          <time dateTime={at} className="text-xs text-ink-2">
+            {when(at)}
+          </time>
+        </header>
+        <p className="mt-0.5 whitespace-pre-wrap break-words text-base leading-relaxed">{body}</p>
+      </div>
+    </article>
+  );
+}
+
+export function DiscussionChat({
+  clubSlug,
+  discussionId,
+  discussion,
+}: {
   clubSlug: string;
   discussionId: string;
   discussion: Discussion;
-}
-
-export function DiscussionChat({ clubSlug, discussionId, discussion }: Props) {
+}) {
   const { user } = useAuthStore();
-  const [comments, setComments] = useState<Comment[]>([]);
-  const [loading, setLoading] = useState(true);
+  const pathname = usePathname();
+  const [comments, setComments] = useState<Comment[] | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [isMember, setIsMember] = useState(false);
   const [body, setBody] = useState('');
   const [posting, setPosting] = useState(false);
   const [error, setError] = useState('');
-  const bottomRef = useRef<HTMLDivElement>(null);
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
-
-  const inputStyle = {
-    border: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--background))',
-    color: 'hsl(var(--foreground))',
-  };
+  const endRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
 
   useEffect(() => {
     if (!user) return;
     api.clubs
       .getMembership(clubSlug)
-      .then((data) => setIsMember(data.isMember))
+      .then((d) => setIsMember(d.isMember))
       .catch(() => {});
   }, [user, clubSlug]);
 
@@ -69,231 +108,161 @@ export function DiscussionChat({ clubSlug, discussionId, discussion }: Props) {
     api.clubs
       .getComments(clubSlug, discussionId)
       .then(setComments)
-      .catch(() => {})
-      .finally(() => setLoading(false));
+      .catch(() => setLoadFailed(true));
   }, [clubSlug, discussionId]);
 
-  useEffect(() => {
-    if (!loading) {
-      bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }
-  }, [loading, comments.length]);
-
-  const submitComment = async () => {
-    if (!body.trim()) return;
+  const send = async () => {
+    const text = body.trim();
+    if (!text || posting) return;
     setPosting(true);
     setError('');
     try {
-      const comment = await api.clubs.createComment(clubSlug, discussionId, body.trim());
-      setComments((prev) => [...prev, comment]);
+      const c = await api.clubs.createComment(clubSlug, discussionId, text);
+      setComments((prev) => [...(prev ?? []), c]);
       setBody('');
-      textareaRef.current?.focus();
-      setTimeout(() => bottomRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
-    } catch (err: unknown) {
-      setError(getErrorMessage(err, 'Failed to post comment'));
+      // Only jump to the end after you post, never on load: the opening post comes first.
+      requestAnimationFrame(() => endRef.current?.scrollIntoView({ block: 'nearest' }));
+      inputRef.current?.focus();
+    } catch (err) {
+      setError(getErrorMessage(err, "Couldn't send. Your reply is still in the box."));
     } finally {
       setPosting(false);
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    await submitComment();
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+  const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    // Enter sends where there's a physical keyboard; on phones it adds a line.
+    const coarse = window.matchMedia('(pointer: coarse)').matches;
+    if (e.key === 'Enter' && !e.shiftKey && !coarse && !e.nativeEvent.isComposing) {
       e.preventDefault();
-      submitComment();
+      send();
     }
   };
 
-  const formatTime = (iso: string) =>
-    new Date(iso).toLocaleString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: '2-digit',
-    });
+  const count = comments?.length ?? discussion._count.comments;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-10 flex flex-col gap-6">
-      {/* ── Back link ───────────────────────────────── */}
+    <Container size="reading" className="flex min-h-[calc(100dvh-8rem)] flex-col pt-6 sm:pt-10">
       <Link
         href={`/clubs/${clubSlug}`}
-        className="flex items-center gap-1.5 text-sm w-fit transition-colors hover:opacity-70"
-        style={{ color: 'hsl(var(--muted-foreground))' }}
+        className="-ml-1 mb-4 inline-flex min-h-11 w-fit items-center gap-1 text-sm text-ink-2 hover:text-ink"
       >
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-          <path
-            d="M10 3L5 8L10 13"
-            stroke="currentColor"
-            strokeWidth="1.5"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-        Back to club
+        <ChevronLeft className="size-4" aria-hidden />
+        Back to the club
       </Link>
 
-      {/* ── Discussion header ────────────────────────── */}
-      <div
-        className="rounded-2xl p-6"
-        style={{
-          border: '1px solid hsl(var(--border))',
-          backgroundColor: 'hsl(var(--background))',
-        }}
-      >
-        <h1 className="text-xl font-bold mb-2">{discussion.title}</h1>
-        <p className="text-sm leading-relaxed mb-4" style={{ color: 'hsl(var(--foreground))' }}>
-          {discussion.body}
-        </p>
+      <header className="border-b border-rule pb-5">
+        <h1 className="font-display text-2xl font-semibold tracking-tight sm:text-3xl">
+          {discussion.title}
+        </h1>
+        <div className="mt-1">
+          <Message
+            author={discussion.author}
+            at={discussion.createdAt}
+            body={discussion.body}
+            you={user?.id === discussion.author.id}
+          />
+        </div>
         {discussion.resource && (
-          <Link
-            href={`/resources/${discussion.resource.slug}`}
-            className="text-xs text-blue-600 hover:underline"
-          >
-            Re: {discussion.resource.title}
-          </Link>
+          <p className="text-sm text-ink-2">
+            About{' '}
+            <Link href={`/resources/${discussion.resource.slug}`} className="prose-link">
+              {discussion.resource.title}
+            </Link>
+          </p>
         )}
-        <p className="text-xs mt-3" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          Started by {discussion.author.name} · {formatTime(discussion.createdAt)}
-        </p>
-      </div>
+      </header>
 
-      {/* ── Comments ─────────────────────────────────── */}
-      <div className="flex flex-col gap-3">
-        <h2 className="text-sm font-medium" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          {comments.length === 0 && !loading
-            ? 'No replies yet'
-            : `${comments.length} ${comments.length === 1 ? 'reply' : 'replies'}`}
+      <section aria-labelledby="replies-heading" className="flex-1 pt-4">
+        <h2 id="replies-heading" className="font-mono text-xs uppercase text-ink-2 tabular">
+          {count} {count === 1 ? 'reply' : 'replies'}
         </h2>
-
-        {loading ? (
-          <div className="flex flex-col gap-3">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="h-16 rounded-xl animate-pulse"
-                style={{ backgroundColor: 'hsl(var(--muted))' }}
-              />
+        {loadFailed ? (
+          <Alert tone="error" className="mt-3">
+            Couldn&apos;t load replies. Refresh to try again.
+          </Alert>
+        ) : comments === null ? (
+          <div aria-busy="true" className="mt-2">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="my-3 h-14 animate-pulse rounded-control bg-sunken/60" />
             ))}
           </div>
         ) : comments.length === 0 ? (
-          <div
-            className="text-center py-12 rounded-2xl"
-            style={{
-              border: '2px dashed hsl(var(--border))',
-              color: 'hsl(var(--muted-foreground))',
+          <p className="py-6 text-base text-ink-2">No replies yet.</p>
+        ) : (
+          <div role="log" aria-live="polite" className="divide-y divide-rule">
+            {comments.map((c) => (
+              <Message
+                key={c.id}
+                author={c.author}
+                at={c.createdAt}
+                body={c.body}
+                you={user?.id === c.author.id}
+              />
+            ))}
+          </div>
+        )}
+        <div ref={endRef} />
+      </section>
+
+      {/* Pinned to the bottom of the screen, above the phone tab bar. */}
+      <div className="sticky bottom-[calc(var(--tabbar-h)+env(safe-area-inset-bottom))] z-20 -mx-4 mt-6 border-t border-rule bg-paper px-4 py-3 sm:bottom-0 sm:mx-0 sm:px-0">
+        {!user ? (
+          <p className="text-sm text-ink-2">
+            <Link href={`/login?next=${encodeURIComponent(pathname)}`} className="prose-link">
+              Sign in
+            </Link>{' '}
+            to reply.
+          </p>
+        ) : !isMember ? (
+          <p className="text-sm text-ink-2">
+            <Link href={`/clubs/${clubSlug}`} className="prose-link">
+              Join the club
+            </Link>{' '}
+            to reply.
+          </p>
+        ) : (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              send();
             }}
           >
-            <p className="text-sm">
-              {isMember
-                ? 'Be the first to reply below.'
-                : 'Join the club to participate in this discussion.'}
+            {error && (
+              <p role="alert" className="mb-2 text-sm text-error">
+                {error}
+              </p>
+            )}
+            <div className="flex items-end gap-2">
+              <label htmlFor="reply" className="sr-only">
+                Reply
+              </label>
+              <textarea
+                ref={inputRef}
+                id="reply"
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                onKeyDown={onKeyDown}
+                placeholder="Write a reply"
+                rows={1}
+                aria-describedby="reply-hint"
+                className="field-sizing-content max-h-40 min-h-11 flex-1 resize-none rounded-control border border-field bg-surface px-3 py-2.5 text-base text-ink placeholder:text-ink-2 focus-visible:border-ink focus-visible:shadow-[0_0_0_3px_var(--highlight)] focus-visible:outline-none"
+              />
+              <Button
+                type="submit"
+                disabled={posting || !body.trim()}
+                aria-label="Send reply"
+                className="w-11 px-0"
+              >
+                <ArrowUp className="size-5" aria-hidden />
+              </Button>
+            </div>
+            <p id="reply-hint" className="mt-1 hidden text-xs text-ink-2 pointer-fine:block">
+              Enter to send, Shift+Enter for a new line.
             </p>
-          </div>
-        ) : (
-          comments.map((c) => {
-            const isOwn = user?.id === c.author.id;
-            return (
-              <div key={c.id} className={`flex gap-3 ${isOwn ? 'flex-row-reverse' : ''}`}>
-                {/* Avatar */}
-                <div
-                  className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mt-1"
-                  style={{ backgroundColor: isOwn ? '#2563eb' : '#6b7280' }}
-                >
-                  {c.author.name.charAt(0).toUpperCase()}
-                </div>
-
-                {/* Bubble */}
-                <div
-                  className={`flex flex-col gap-1 max-w-[75%] ${isOwn ? 'items-end' : 'items-start'}`}
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-xs font-medium">{isOwn ? 'You' : c.author.name}</span>
-                    <span className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-                      {formatTime(c.createdAt)}
-                    </span>
-                  </div>
-                  <div
-                    className="px-4 py-2.5 rounded-2xl text-sm leading-relaxed"
-                    style={
-                      isOwn
-                        ? { backgroundColor: '#2563eb', color: '#fff' }
-                        : {
-                            backgroundColor: 'hsl(var(--muted))',
-                            color: 'hsl(var(--foreground))',
-                          }
-                    }
-                  >
-                    {c.body}
-                  </div>
-                </div>
-              </div>
-            );
-          })
+          </form>
         )}
-        <div ref={bottomRef} />
       </div>
-
-      {/* ── Reply box ─────────────────────────────────── */}
-      {!user ? (
-        <div
-          className="text-center py-4 rounded-xl text-sm"
-          style={{
-            border: '1px solid hsl(var(--border))',
-            color: 'hsl(var(--muted-foreground))',
-          }}
-        >
-          <Link href="/login" className="text-blue-600 hover:underline">
-            Sign in
-          </Link>{' '}
-          to reply to this discussion.
-        </div>
-      ) : !isMember ? (
-        <div
-          className="text-center py-4 rounded-xl text-sm"
-          style={{
-            border: '1px solid hsl(var(--border))',
-            color: 'hsl(var(--muted-foreground))',
-          }}
-        >
-          Join this club to participate in discussions.
-        </div>
-      ) : (
-        <form
-          onSubmit={handleSubmit}
-          className="flex flex-col gap-2"
-          style={{
-            border: '1px solid hsl(var(--border))',
-            backgroundColor: 'hsl(var(--background))',
-            borderRadius: '1rem',
-            padding: '1rem',
-          }}
-        >
-          <textarea
-            ref={textareaRef}
-            value={body}
-            onChange={(e) => setBody(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder="Write a reply… (Enter to send, Shift+Enter for new line)"
-            rows={3}
-            className="w-full text-sm outline-none resize-none rounded-lg px-3 py-2 focus:ring-2 focus:ring-blue-500"
-            style={inputStyle}
-          />
-          {error && <p className="text-xs text-red-500">{error}</p>}
-          <div className="flex justify-end">
-            <button
-              type="submit"
-              disabled={posting || !body.trim()}
-              className="px-4 py-2 rounded-xl bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-            >
-              {posting ? 'Sending…' : 'Send reply'}
-            </button>
-          </div>
-        </form>
-      )}
-    </div>
+    </Container>
   );
 }

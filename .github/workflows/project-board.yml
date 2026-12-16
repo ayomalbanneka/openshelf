@@ -30,7 +30,7 @@ jobs:
             const projectNumber = parseInt('${{ vars.PROJECT_NUMBER }}', 10);
             if (!projectNumber) { console.log('PROJECT_NUMBER not set, skipping'); return; }
 
-            const { data: project } = await github.graphql(`
+            const project = await github.graphql(`
               query($owner: String!, $number: Int!) {
                 user(login: $owner) {
                   projectV2(number: $number) { id }

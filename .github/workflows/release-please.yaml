@@ -13,10 +13,27 @@ permissions:
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
     steps:
       - name: Run Release Please
+        id: release
         uses: googleapis/release-please-action@v4
         with:
+          # A personal token, not GITHUB_TOKEN, so the release PR triggers CI.
           token: ${{ secrets.OPENSHELF }}
           config-file: .release-please.json
           manifest-file: .release-please-manifest.json
+
+  credit:
+    name: Credit contributors
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    uses: ./.github/workflows/credit-release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
