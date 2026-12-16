@@ -13,10 +13,18 @@ interface Props {
   className?: string;
 }
 
-export const LIST_CLASSES = 'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 border-t border-rule';
-export const GRID_CLASSES = 'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-8';
+export const LIST_CLASSES =
+  'grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-x-8 border-t border-rule';
+export const GRID_CLASSES =
+  'grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 gap-x-4 gap-y-8';
 
-export function ResourceList({ resources, view = 'list', renderExtra, headingLevel, className }: Props) {
+export function ResourceList({
+  resources,
+  view = 'list',
+  renderExtra,
+  headingLevel,
+  className,
+}: Props) {
   if (view === 'grid') {
     return (
       <ul className={cn(GRID_CLASSES, className)}>
@@ -41,7 +49,13 @@ export function ResourceList({ resources, view = 'list', renderExtra, headingLev
   );
 }
 
-export function ResourceListSkeleton({ view = 'list', count = 8 }: { view?: 'list' | 'grid'; count?: number }) {
+export function ResourceListSkeleton({
+  view = 'list',
+  count = 8,
+}: {
+  view?: 'list' | 'grid';
+  count?: number;
+}) {
   const items = Array.from({ length: count });
   if (view === 'grid') {
     return (

@@ -14,5 +14,7 @@ interface ContainerProps extends HTMLAttributes<HTMLElement> {
 }
 
 export function Container({ as: Tag = 'div', size = 'wide', className, ...rest }: ContainerProps) {
-  return <Tag className={cn('mx-auto w-full px-4 sm:px-6 lg:px-8', SIZES[size], className)} {...rest} />;
+  return (
+    <Tag className={cn('mx-auto w-full px-4 sm:px-6 lg:px-8', SIZES[size], className)} {...rest} />
+  );
 }

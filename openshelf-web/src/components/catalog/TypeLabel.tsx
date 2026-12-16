@@ -6,7 +6,9 @@ export function TypeLabel({ type, className }: { type: string; className?: strin
   const meta = typeMeta(type);
   const Icon = meta.icon;
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-xs font-semibold', meta.text, className)}>
+    <span
+      className={cn('inline-flex items-center gap-1.5 text-xs font-semibold', meta.text, className)}
+    >
       <Icon className="size-4" aria-hidden />
       {meta.label}
     </span>

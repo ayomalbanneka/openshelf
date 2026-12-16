@@ -138,7 +138,9 @@ export function NotificationBell() {
         <div className="flex items-center justify-between border-b border-rule py-1 pl-4 pr-1">
           <h2 className="text-sm font-semibold">
             Notifications
-            {unread > 0 && <span className="ml-2 font-mono text-xs text-ink-2">{unread} unread</span>}
+            {unread > 0 && (
+              <span className="ml-2 font-mono text-xs text-ink-2">{unread} unread</span>
+            )}
           </h2>
           {unread > 0 && (
             <IconButton label="Mark all as read" onClick={handleMarkAllRead}>
@@ -151,7 +153,9 @@ export function NotificationBell() {
           {loading && notifications.length === 0 ? (
             <p className="py-8 text-center text-sm text-ink-2">Loading…</p>
           ) : notifications.length === 0 ? (
-            <p className="py-10 text-center text-sm text-ink-2">Nothing new. Approvals and replies show up here.</p>
+            <p className="py-10 text-center text-sm text-ink-2">
+              Nothing new. Approvals and replies show up here.
+            </p>
           ) : (
             <ul>
               {notifications.map((n) => (
@@ -162,7 +166,9 @@ export function NotificationBell() {
                     !n.isRead && 'bg-sunken'
                   )}
                 >
-                  {!n.isRead && <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-highlight" />}
+                  {!n.isRead && (
+                    <span aria-hidden className="absolute inset-y-0 left-0 w-1 bg-highlight" />
+                  )}
                   <div className="min-w-0 flex-1">
                     {n.link ? (
                       <Link
@@ -190,7 +196,10 @@ export function NotificationBell() {
                         <Check className="size-4" aria-hidden />
                       </IconButton>
                     )}
-                    <IconButton label="Delete notification" onClick={() => handleDelete(n.id, !n.isRead)}>
+                    <IconButton
+                      label="Delete notification"
+                      onClick={() => handleDelete(n.id, !n.isRead)}
+                    >
                       <Trash2 className="size-4" aria-hidden />
                     </IconButton>
                   </div>

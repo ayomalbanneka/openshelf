@@ -3,7 +3,9 @@ import type { NextConfig } from 'next';
 // Covers and thumbnails are served from object storage (MinIO locally, R2 or
 // S3 in production). Only that host may be optimised by next/image; an open
 // `**` pattern would let anyone use this server as an image proxy.
-const storageUrl = new URL(process.env.NEXT_PUBLIC_STORAGE_URL || 'http://localhost:9000/openshelf');
+const storageUrl = new URL(
+  process.env.NEXT_PUBLIC_STORAGE_URL || 'http://localhost:9000/openshelf'
+);
 
 // Local MinIO lives on localhost, which the image optimiser refuses by default.
 // Allow it only when storage itself is local.

@@ -34,8 +34,14 @@ export function TabBar() {
                   aria-current={current ? 'page' : undefined}
                   className={cn(ITEM, current && 'text-ink')}
                 >
-                  {current && <span aria-hidden className="absolute inset-x-4 top-0 h-1 bg-highlight" />}
-                  <Icon className="size-[1.375rem]" strokeWidth={current ? 2.25 : 1.75} aria-hidden />
+                  {current && (
+                    <span aria-hidden className="absolute inset-x-4 top-0 h-1 bg-highlight" />
+                  )}
+                  <Icon
+                    className="size-[1.375rem]"
+                    strokeWidth={current ? 2.25 : 1.75}
+                    aria-hidden
+                  />
                   <span>{item.label}</span>
                 </Link>
               </li>
@@ -49,8 +55,14 @@ export function TabBar() {
               onClick={() => setYouOpen(true)}
               className={cn(ITEM, youActive && 'text-ink')}
             >
-              {youActive && <span aria-hidden className="absolute inset-x-4 top-0 h-1 bg-highlight" />}
-              <YOU_ICON className="size-[1.375rem]" strokeWidth={youActive ? 2.25 : 1.75} aria-hidden />
+              {youActive && (
+                <span aria-hidden className="absolute inset-x-4 top-0 h-1 bg-highlight" />
+              )}
+              <YOU_ICON
+                className="size-[1.375rem]"
+                strokeWidth={youActive ? 2.25 : 1.75}
+                aria-hidden
+              />
               <span>You</span>
             </button>
           </li>

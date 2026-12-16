@@ -126,12 +126,15 @@ export function catalogParts(r: CatalogSource, { size = true }: { size?: boolean
   const meta = typeMeta(r.type);
   const parts: { text: string; label: string }[] = [{ text: meta.code, label: meta.label }];
   if (r.language) parts.push({ text: r.language.toUpperCase(), label: languageName(r.language) });
-  if (r.examPaper?.grade) parts.push({ text: r.examPaper.grade, label: `Grade ${r.examPaper.grade}` });
+  if (r.examPaper?.grade)
+    parts.push({ text: r.examPaper.grade, label: `Grade ${r.examPaper.grade}` });
   const year = r.examPaper?.year ?? r.publicationYear;
   if (year) parts.push({ text: String(year), label: String(year) });
   if (r.pageCount) parts.push({ text: `${r.pageCount} pp`, label: `${r.pageCount} pages` });
-  else if (r.duration) parts.push({ text: formatDuration(r.duration), label: formatDuration(r.duration) });
-  if (size && r.fileSize) parts.push({ text: formatBytes(r.fileSize), label: formatBytes(r.fileSize) });
+  else if (r.duration)
+    parts.push({ text: formatDuration(r.duration), label: formatDuration(r.duration) });
+  if (size && r.fileSize)
+    parts.push({ text: formatBytes(r.fileSize), label: formatBytes(r.fileSize) });
   return parts;
 }
 

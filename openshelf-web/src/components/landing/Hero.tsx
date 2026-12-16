@@ -45,9 +45,7 @@ export default function Hero() {
           transition={{ delay: 0.4, duration: 0.7 }}
           className="text-5xl sm:text-6xl lg:text-7xl font-bold tracking-tight leading-[1.1] mb-6"
         >
-          Knowledge should be{' '}
-          free{' '}
-          for everyone
+          Knowledge should be free for everyone
         </motion.h1>
 
         {/* Subtitle */}
@@ -86,7 +84,6 @@ export default function Hero() {
             Join for Free
           </motion.a>
         </motion.div>
-
       </div>
     </section>
   );

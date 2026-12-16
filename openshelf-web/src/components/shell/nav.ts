@@ -11,7 +11,12 @@ export interface NavItem {
 export const PRIMARY_NAV: NavItem[] = [
   { href: '/browse', label: 'Browse', icon: BookOpen, match: ['/browse', '/resources'] },
   { href: '/search', label: 'Search', icon: Search, match: ['/search'] },
-  { href: '/library', label: 'Library', icon: Library, match: ['/library', '/lists', '/dashboard'] },
+  {
+    href: '/library',
+    label: 'Library',
+    icon: Library,
+    match: ['/library', '/lists', '/dashboard'],
+  },
   { href: '/clubs', label: 'Clubs', icon: Users, match: ['/clubs'] },
 ];
 

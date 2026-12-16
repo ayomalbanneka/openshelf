@@ -49,11 +49,18 @@ export function useContinueReading() {
 
 function progressText(item: ProgressItem) {
   const pct = Math.round(item.percentage);
-  if (item.currentPage && item.totalPages) return `Page ${item.currentPage} of ${item.totalPages} · ${pct}%`;
+  if (item.currentPage && item.totalPages)
+    return `Page ${item.currentPage} of ${item.totalPages} · ${pct}%`;
   return `${pct}% done`;
 }
 
-export function ContinueReadingList({ items, layout = 'rows' }: { items: ProgressItem[]; layout?: 'rows' | 'strip' }) {
+export function ContinueReadingList({
+  items,
+  layout = 'rows',
+}: {
+  items: ProgressItem[];
+  layout?: 'rows' | 'strip';
+}) {
   return (
     <ul
       className={cn(
@@ -74,9 +81,16 @@ export function ContinueReadingList({ items, layout = 'rows' }: { items: Progres
                 : 'border-b border-rule'
             )}
           >
-            <article className={cn('group relative flex gap-3', layout === 'strip' ? 'p-3' : 'py-3')}>
+            <article
+              className={cn('group relative flex gap-3', layout === 'strip' ? 'p-3' : 'py-3')}
+            >
               <div className="w-12 shrink-0">
-                <Cover resource={item.resource} sizes="48px" scale="sm" className="ring-1 ring-rule" />
+                <Cover
+                  resource={item.resource}
+                  sizes="48px"
+                  scale="sm"
+                  className="ring-1 ring-rule"
+                />
               </div>
               <div className="flex min-w-0 flex-1 flex-col gap-1">
                 <h3 className="font-display text-base font-semibold leading-snug line-clamp-2">
@@ -90,7 +104,11 @@ export function ContinueReadingList({ items, layout = 'rows' }: { items: Progres
                   </Link>
                 </h3>
                 <p className="font-mono text-xs text-ink-2 tabular">{progressText(item)}</p>
-                <ProgressBar value={item.percentage} label={`${meta.label} progress`} className="mt-1" />
+                <ProgressBar
+                  value={item.percentage}
+                  label={`${meta.label} progress`}
+                  className="mt-1"
+                />
               </div>
             </article>
           </li>

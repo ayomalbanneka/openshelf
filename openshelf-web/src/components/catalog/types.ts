@@ -5,7 +5,14 @@ export type CatalogResource = Pick<Resource, 'id' | 'slug' | 'title' | 'type' | 
   Partial<
     Pick<
       Resource,
-      'author' | 'thumbnailUrl' | 'publicationYear' | 'pageCount' | 'duration' | 'fileSize' | 'examPaper' | '_count'
+      | 'author'
+      | 'thumbnailUrl'
+      | 'publicationYear'
+      | 'pageCount'
+      | 'duration'
+      | 'fileSize'
+      | 'examPaper'
+      | '_count'
     >
   > & {
     /** Search results: title with <mark> around the matched terms (from the search engine). */

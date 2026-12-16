@@ -74,7 +74,12 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
           <ButtonLink href="/register" block onClick={onClose}>
             Join free
           </ButtonLink>
-          <ButtonLink href={`/login?next=${encodeURIComponent(pathname)}`} variant="secondary" block onClick={onClose}>
+          <ButtonLink
+            href={`/login?next=${encodeURIComponent(pathname)}`}
+            variant="secondary"
+            block
+            onClick={onClose}
+          >
             Sign in
           </ButtonLink>
         </div>

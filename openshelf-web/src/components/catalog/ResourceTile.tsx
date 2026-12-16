@@ -6,8 +6,20 @@ import { SaveButton } from './SaveButton';
 import type { CatalogResource } from './types';
 
 type Props =
-  | { resource: CatalogResource; loading?: false; priority?: boolean; className?: string; headingLevel?: 2 | 3 }
-  | { loading: true; resource?: undefined; priority?: undefined; className?: string; headingLevel?: 2 | 3 };
+  | {
+      resource: CatalogResource;
+      loading?: false;
+      priority?: boolean;
+      className?: string;
+      headingLevel?: 2 | 3;
+    }
+  | {
+      loading: true;
+      resource?: undefined;
+      priority?: undefined;
+      className?: string;
+      headingLevel?: 2 | 3;
+    };
 
 // Covers render at roughly 160–240 px in the grids that use tiles.
 const SIZES = '(min-width: 1440px) 220px, (min-width: 1024px) 200px, (min-width: 640px) 30vw, 45vw';

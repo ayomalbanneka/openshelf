@@ -61,7 +61,10 @@ export function AccountMenu() {
         <Avatar name={user.name} />
         <span className="sr-only">Account menu for </span>
         <span className="text-sm font-semibold max-w-32 truncate">{firstName}</span>
-        <ChevronDown className={cn('size-4 text-ink-2 transition-transform', open && 'rotate-180')} aria-hidden />
+        <ChevronDown
+          className={cn('size-4 text-ink-2 transition-transform', open && 'rotate-180')}
+          aria-hidden
+        />
       </button>
 
       <div

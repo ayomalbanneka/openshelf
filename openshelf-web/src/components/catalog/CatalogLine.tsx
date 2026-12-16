@@ -19,7 +19,9 @@ export function CatalogLine({
 }) {
   const parts = catalogParts(resource, { size });
   return (
-    <p className={cn('font-mono text-xs uppercase tracking-[0.02em] text-ink-2 tabular', className)}>
+    <p
+      className={cn('font-mono text-xs uppercase tracking-[0.02em] text-ink-2 tabular', className)}
+    >
       {parts.map((p, i) => (
         <Fragment key={i}>
           {i > 0 && (

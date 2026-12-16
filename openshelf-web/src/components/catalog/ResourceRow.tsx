@@ -7,8 +7,20 @@ import { SaveButton } from './SaveButton';
 import type { CatalogResource } from './types';
 
 type Props =
-  | { resource: CatalogResource; loading?: false; children?: React.ReactNode; className?: string; headingLevel?: 2 | 3 }
-  | { loading: true; resource?: undefined; children?: undefined; className?: string; headingLevel?: 2 | 3 };
+  | {
+      resource: CatalogResource;
+      loading?: false;
+      children?: React.ReactNode;
+      className?: string;
+      headingLevel?: 2 | 3;
+    }
+  | {
+      loading: true;
+      resource?: undefined;
+      children?: undefined;
+      className?: string;
+      headingLevel?: 2 | 3;
+    };
 
 const COVER_W = 'w-16'; // 64 px
 
@@ -40,7 +52,12 @@ export function ResourceRow(props: Props) {
   return (
     <article className={cn('group relative flex gap-3 py-3', className)}>
       <div className={cn(COVER_W, 'shrink-0')}>
-        <Cover resource={r} sizes="64px" scale="sm" className="ring-1 ring-rule group-hover:ring-ink-2" />
+        <Cover
+          resource={r}
+          sizes="64px"
+          scale="sm"
+          className="ring-1 ring-rule group-hover:ring-ink-2"
+        />
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-0.5">
         <H className="font-display text-lg font-semibold leading-snug line-clamp-2">

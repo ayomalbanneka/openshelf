@@ -41,7 +41,9 @@ export function SaveButton({ resource, variant = 'icon', className }: SaveButton
         className={cn(
           'inline-flex min-h-11 items-center justify-center gap-2 rounded-control border px-4 text-sm font-semibold',
           'transition-colors duration-100 disabled:opacity-60',
-          saved ? 'border-ink bg-sunken text-ink' : 'border-field bg-surface text-ink hover:border-ink',
+          saved
+            ? 'border-ink bg-sunken text-ink'
+            : 'border-field bg-surface text-ink hover:border-ink',
           className
         )}
       >

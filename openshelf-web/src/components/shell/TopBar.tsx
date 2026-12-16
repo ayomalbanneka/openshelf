@@ -51,7 +51,10 @@ export function TopBar() {
         {/* Inline tabs from 640 px */}
         <nav
           aria-label="Main"
-          className={cn('hidden sm:flex items-stretch self-stretch', searchOpen && 'max-lg:sm:hidden')}
+          className={cn(
+            'hidden sm:flex items-stretch self-stretch',
+            searchOpen && 'max-lg:sm:hidden'
+          )}
         >
           <ul className="flex items-stretch">
             {TOP_TABS.map((item) => {

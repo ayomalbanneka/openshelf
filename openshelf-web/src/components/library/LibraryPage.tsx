@@ -22,7 +22,15 @@ interface ListSummary {
 
 const PAGE = 12;
 
-function SectionHeading({ id, children, action }: { id: string; children: React.ReactNode; action?: React.ReactNode }) {
+function SectionHeading({
+  id,
+  children,
+  action,
+}: {
+  id: string;
+  children: React.ReactNode;
+  action?: React.ReactNode;
+}) {
   return (
     <div className="mb-3 flex items-baseline justify-between gap-4">
       <h2 id={id} className="font-display text-2xl font-semibold">
@@ -52,7 +60,9 @@ function Saved() {
   const more = async () => {
     setLoadingMore(true);
     try {
-      const { data } = await http.get('/users/me/bookmarks', { params: { page: page + 1, limit: PAGE } });
+      const { data } = await http.get('/users/me/bookmarks', {
+        params: { page: page + 1, limit: PAGE },
+      });
       setItems((prev) => [...(prev ?? []), ...data.data]);
       setPage(page + 1);
       setPages(data.meta.pages);
@@ -109,7 +119,13 @@ function Lists() {
       {lists === null ? (
         <div className="h-24 animate-pulse rounded-control bg-sunken" />
       ) : lists.length === 0 ? (
-        <EmptyState action={<ButtonLink href="/lists" variant="secondary">Start a list</ButtonLink>}>
+        <EmptyState
+          action={
+            <ButtonLink href="/lists" variant="secondary">
+              Start a list
+            </ButtonLink>
+          }
+        >
           Lists group resources for a subject or an exam. Share them, or keep them private.
         </EmptyState>
       ) : (
@@ -152,7 +168,9 @@ function Continue() {
       {items === null ? (
         <ResourceListSkeleton count={2} />
       ) : items.length === 0 ? (
-        <EmptyState>Anything you start reading or listening to will wait for you here, at the page you left.</EmptyState>
+        <EmptyState>
+          Anything you start reading or listening to will wait for you here, at the page you left.
+        </EmptyState>
       ) : (
         <ContinueReadingList items={items} />
       )}
