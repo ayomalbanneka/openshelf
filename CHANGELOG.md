@@ -1,5 +1,41 @@
 # Changelog
 
+## [0.13.0](https://github.com/ayomalbanneka/openshelf/compare/v0.12.0...v0.13.0) (2026-12-16)
+
+
+### Features
+
+* **api:** add GET /users/me/bookmark-ids ([09dc47c](https://github.com/ayomalbanneka/openshelf/commit/09dc47c61e160508051c511db684294a2e0e0c15))
+* **api:** add GET /users/me/bookmarks ([c59e578](https://github.com/ayomalbanneka/openshelf/commit/c59e578b90288db6ce40a9307822abbcf75498e8))
+* **api:** sort and exam-paper filters on GET /resources ([cb0574d](https://github.com/ayomalbanneka/openshelf/commit/cb0574da7b72b0d3737f41d25937868eb1990114))
+* rebuild upload as three steps and store exam details ([e0464fc](https://github.com/ayomalbanneka/openshelf/commit/e0464fc7c5d0bc8a2c683d872c50d32505a2dd20))
+* **web:** add /library with continue reading, saved and lists ([02db055](https://github.com/ayomalbanneka/openshelf/commit/02db055fff3b03243c236f9a52470b5542e4098e))
+* **web:** add catalogue components for resources ([c82a41f](https://github.com/ayomalbanneka/openshelf/commit/c82a41f0a854486673bad834d7e977f4b296e75b))
+* **web:** add redesign design tokens and fonts ([90292d7](https://github.com/ayomalbanneka/openshelf/commit/90292d7d9d1419d8d01c4ab1db095a4e796c4b09))
+* **web:** new app shell with a phone tab bar ([53ea84e](https://github.com/ayomalbanneka/openshelf/commit/53ea84e5373d1d3e2ecd282f83f13706856dc3f4))
+* **web:** rebuild browse and search ([987b60b](https://github.com/ayomalbanneka/openshelf/commit/987b60b248cbb6dca46d1a88db83af2f5fcc305a))
+* **web:** rebuild the landing page ([b7709d6](https://github.com/ayomalbanneka/openshelf/commit/b7709d608d8d751b04f799ee3e7f60b3f45d1393))
+* **web:** rebuild the resource page ([d242bd8](https://github.com/ayomalbanneka/openshelf/commit/d242bd821eec8c9bd6fb2786a84ddd02385f1dfa))
+* **web:** redesign reading lists, clubs and discussions ([cb69913](https://github.com/ayomalbanneka/openshelf/commit/cb69913071b84cf2ecc15a268232ff45f8c7360d))
+* **web:** redesign settings and the support page ([882130c](https://github.com/ayomalbanneka/openshelf/commit/882130c1e6ae86d7e7469de2e12ccef4252be074))
+* **web:** redesign sign-in, sign-up, password reset and staff sign-in ([6362385](https://github.com/ayomalbanneka/openshelf/commit/6362385f556d80f03807b5159e28681e420aad56))
+* **web:** redesign the admin area on the shared design ([4afb11e](https://github.com/ayomalbanneka/openshelf/commit/4afb11e57a62438a87e93191a196ed54ad569b60))
+* **web:** redesign the profile and contributor dashboard ([15c40c0](https://github.com/ayomalbanneka/openshelf/commit/15c40c0ef4704fc5a13da58954606d33458aca86))
+
+
+### Bug Fixes
+
+* **api:** let the test suite start ([470b1ea](https://github.com/ayomalbanneka/openshelf/commit/470b1eabd46f9895c612dc7de55c2ef1454166f9))
+* **web:** accessibility, reflow and payload fixes from the Day 6 pass ([61760b7](https://github.com/ayomalbanneka/openshelf/commit/61760b7f59d4c3d5c579eca7f2999374e5e43055))
+* **web:** correct profile links, logo link and image hosts ([86ab515](https://github.com/ayomalbanneka/openshelf/commit/86ab5153cf4f59bd9ce95edb5fde1f5ff394f7d1))
+* **web:** make the production build pass ([d5d54df](https://github.com/ayomalbanneka/openshelf/commit/d5d54df53e0e8ccfe2c3e9f10a23a31e1ce2d62c))
+
+
+### Performance Improvements
+
+* **web:** load bookmark state once per session ([33889f8](https://github.com/ayomalbanneka/openshelf/commit/33889f8554b2b78dffb703adea3928978367bcec))
+* **web:** use motion/react and drop decorative hero motion ([68478bc](https://github.com/ayomalbanneka/openshelf/commit/68478bc2d381760a1c9313907b91a7cccb126724))
+
 ## [0.12.0](https://github.com/ayomalbanneka/openshelf/compare/v0.11.0...v0.12.0) (2026-07-16)
 
 
