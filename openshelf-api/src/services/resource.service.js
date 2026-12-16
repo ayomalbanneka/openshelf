@@ -206,6 +206,11 @@ const create = async (data, files, userId) => {
     categoryId,
     tagIds = [],
     lessons,
+    examSubject,
+    examYear,
+    examGrade,
+    examInstitution,
+    examType,
   } = data;
 
   const isCourse = type === 'COURSE';
@@ -276,6 +281,18 @@ const create = async (data, files, userId) => {
       uploadedById: userId,
       categoryId,
       isPublished: false,
+      examPaper:
+        type === 'EXAM_PAPER' && examSubject && examYear
+          ? {
+              create: {
+                subject: String(examSubject).trim(),
+                year: Number(examYear),
+                grade: examGrade || null,
+                institution: examInstitution || null,
+                ...(examType && { examType }),
+              },
+            }
+          : undefined,
       tags: parsedTagIds.length
         ? { create: parsedTagIds.map((tagId) => ({ tag: { connect: { id: tagId } } })) }
         : undefined,
