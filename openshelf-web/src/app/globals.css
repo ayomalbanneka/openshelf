@@ -1,4 +1,4 @@
-@import "tailwindcss";
+@import 'tailwindcss';
 
 /* next-themes puts .dark on <html>; make Tailwind's dark: follow it instead of the OS. */
 @custom-variant dark (&:where(.dark, .dark *));
@@ -78,19 +78,10 @@
   --color-type-document: var(--type-document);
   --color-type-audio: var(--type-audio);
 
-  /* Legacy names, still used by screens not yet redesigned. */
-  --color-background: hsl(var(--background));
-  --color-foreground: hsl(var(--foreground));
-  --color-muted: hsl(var(--muted));
-  --color-muted-foreground: hsl(var(--muted-foreground));
-  --color-border: hsl(var(--border));
-  --color-ring: hsl(var(--ring));
-  --color-card: hsl(var(--background));
-
-  --font-sans: var(--font-ui), var(--font-sinhala), var(--font-tamil), ui-sans-serif, system-ui,
-    sans-serif;
+  --font-sans:
+    var(--font-ui), var(--font-sinhala), var(--font-tamil), ui-sans-serif, system-ui, sans-serif;
   --font-display: var(--font-newsreader), var(--font-sinhala), var(--font-tamil), Georgia, serif;
-  --font-mono: var(--font-plex-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;
+  --font-mono: var(--font-plex-mono), ui-monospace, 'SFMono-Regular', Menlo, monospace;
 
   --radius-cover: 2px;
   --radius-control: 6px;
@@ -129,32 +120,6 @@
 }
 
 @layer base {
-  /* Legacy HSL triplets, re-pointed at the new palette so screens that haven't been
-     redesigned yet still match. Delete each once nothing reads hsl(var(--…)). */
-  :root {
-    --background: 48 24% 96%;
-    --foreground: 200 19% 13%;
-    --muted: 45 20% 92%;
-    --muted-foreground: 200 8% 36%;
-    --border: 44 13% 83%;
-    --ring: 200 19% 13%;
-    --success: 150 56% 27%;
-    --success-bg: 150 40% 93%;
-    --success-border: 150 30% 75%;
-  }
-
-  .dark {
-    --background: 204 11% 9%;
-    --foreground: 42 21% 91%;
-    --muted: 202 10% 15%;
-    --muted-foreground: 200 5% 66%;
-    --border: 204 10% 19%;
-    --ring: 42 21% 91%;
-    --success: 149 44% 61%;
-    --success-bg: 150 25% 14%;
-    --success-border: 150 20% 25%;
-  }
-
   html {
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
@@ -207,7 +172,7 @@
 @layer utilities {
   /* A link whose hit area covers the nearest positioned ancestor (the whole card). */
   .stretched-link::after {
-    content: "";
+    content: '';
     position: absolute;
     inset: 0;
     z-index: 0;

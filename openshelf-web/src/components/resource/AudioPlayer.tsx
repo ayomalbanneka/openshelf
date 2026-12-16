@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
-import { Play, Pause, Volume2, VolumeX, SkipBack, SkipForward, Loader2 } from 'lucide-react';
+import { Play, Pause, Volume2, VolumeX, RotateCcw, RotateCw } from 'lucide-react';
+import { Spinner } from '@/components/ui/Spinner';
 
 interface AudioPlayerProps {
   url: string;
@@ -9,220 +10,179 @@ interface AudioPlayerProps {
 
 const fmt = (s: number) => {
   if (!isFinite(s)) return '0:00';
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = Math.floor(s % 60)
+    .toString()
+    .padStart(2, '0');
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${sec}` : `${m}:${sec}`;
+};
+
+const spoken = (s: number) => {
+  if (!isFinite(s)) return '0 seconds';
   const m = Math.floor(s / 60);
   const sec = Math.floor(s % 60);
-  return `${m}:${sec.toString().padStart(2, '0')}`;
+  return m ? `${m} minutes ${sec} seconds` : `${sec} seconds`;
 };
+
+const SPEEDS = [0.75, 1, 1.25, 1.5, 2];
+
+const ROUND =
+  'inline-flex size-11 items-center justify-center rounded-full text-ink hover:bg-sunken disabled:opacity-40';
 
 export function AudioPlayer({ url, title }: AudioPlayerProps) {
   const audioRef = useRef<HTMLAudioElement>(null);
-  const progressRef = useRef<HTMLDivElement>(null);
   const [playing, setPlaying] = useState(false);
   const [current, setCurrent] = useState(0);
   const [duration, setDuration] = useState(0);
   const [muted, setMuted] = useState(false);
-  const [volume, setVolume] = useState(1);
+  const [speed, setSpeed] = useState(1);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
 
   useEffect(() => {
     const audio = audioRef.current;
     if (!audio) return;
-
-    const onLoaded = () => {
-      setDuration(audio.duration);
-      setLoading(false);
+    const handlers: Record<string, () => void> = {
+      loadedmetadata: () => {
+        setDuration(audio.duration);
+        setLoading(false);
+      },
+      timeupdate: () => setCurrent(audio.currentTime),
+      play: () => setPlaying(true),
+      pause: () => setPlaying(false),
+      ended: () => setPlaying(false),
+      error: () => {
+        setError(true);
+        setLoading(false);
+      },
+      waiting: () => setLoading(true),
+      playing: () => setLoading(false),
+      canplay: () => setLoading(false),
     };
-    const onTime = () => setCurrent(audio.currentTime);
-    const onEnded = () => setPlaying(false);
-    const onError = () => {
-      setError(true);
-      setLoading(false);
-    };
-    const onWaiting = () => setLoading(true);
-    const onPlaying = () => setLoading(false);
-
-    audio.addEventListener('loadedmetadata', onLoaded);
-    audio.addEventListener('timeupdate', onTime);
-    audio.addEventListener('ended', onEnded);
-    audio.addEventListener('error', onError);
-    audio.addEventListener('waiting', onWaiting);
-    audio.addEventListener('playing', onPlaying);
-
+    for (const [ev, fn] of Object.entries(handlers)) audio.addEventListener(ev, fn);
     return () => {
-      audio.removeEventListener('loadedmetadata', onLoaded);
-      audio.removeEventListener('timeupdate', onTime);
-      audio.removeEventListener('ended', onEnded);
-      audio.removeEventListener('error', onError);
-      audio.removeEventListener('waiting', onWaiting);
-      audio.removeEventListener('playing', onPlaying);
+      for (const [ev, fn] of Object.entries(handlers)) audio.removeEventListener(ev, fn);
     };
   }, []);
 
   const togglePlay = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    if (playing) {
-      audio.pause();
-      setPlaying(false);
-    } else {
-      audio
-        .play()
-        .then(() => setPlaying(true))
-        .catch(() => setError(true));
-    }
+    if (audio.paused) audio.play().catch(() => setError(true));
+    else audio.pause();
   };
 
-  const seek = (e: React.MouseEvent<HTMLDivElement>) => {
-    const bar = progressRef.current;
+  const seekTo = (t: number) => {
     const audio = audioRef.current;
-    if (!bar || !audio || !duration) return;
-    const rect = bar.getBoundingClientRect();
-    const pct = (e.clientX - rect.left) / rect.width;
-    audio.currentTime = pct * duration;
+    if (!audio || !duration) return;
+    audio.currentTime = Math.max(0, Math.min(duration, t));
     setCurrent(audio.currentTime);
   };
 
-  const skip = (secs: number) => {
+  const toggleMute = () => {
     const audio = audioRef.current;
     if (!audio) return;
-    audio.currentTime = Math.max(0, Math.min(duration, audio.currentTime + secs));
+    audio.muted = !audio.muted;
+    setMuted(audio.muted);
   };
 
-  const handleVolume = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const v = parseFloat(e.target.value);
-    setVolume(v);
-    if (audioRef.current) audioRef.current.volume = v;
-    setMuted(v === 0);
+  const cycleSpeed = () => {
+    const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+    setSpeed(next);
+    if (audioRef.current) audioRef.current.playbackRate = next;
   };
-
-  const toggleMute = () => {
-    if (!audioRef.current) return;
-    const next = !muted;
-    setMuted(next);
-    audioRef.current.muted = next;
-  };
-
-  const pct = duration ? (current / duration) * 100 : 0;
 
   return (
-    <div
-      className="rounded-2xl p-5 flex flex-col gap-4"
-      style={{
-        backgroundColor: 'hsl(var(--background))',
-        border: '1px solid hsl(var(--border))',
-        boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
-      }}
-    >
+    <div className="flex flex-col gap-3 rounded-control border border-rule bg-surface p-4">
       <audio ref={audioRef} src={url} preload="metadata" />
 
-      {/* Title */}
-      <div className="flex items-center gap-3">
-        <div
-          className="w-10 h-10 rounded-xl flex items-center justify-center shrink-0"
-          style={{ backgroundColor: '#eff6ff' }}
-        >
-          <Volume2 className="w-5 h-5" style={{ color: '#2563eb' }} />
-        </div>
-        <div className="min-w-0">
-          <p className="text-sm font-semibold truncate" style={{ color: 'hsl(var(--foreground))' }}>
-            {title}
-          </p>
-          <p className="text-xs" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            Audio resource
-          </p>
-        </div>
-      </div>
-
       {error ? (
-        <p className="text-sm text-center py-2" style={{ color: '#dc2626' }}>
-          Could not load audio. Please download the file instead.
+        <p role="alert" className="text-sm text-error">
+          This audio file didn&apos;t load in the browser. Use Download to listen to it offline.
         </p>
       ) : (
         <>
-          {/* Progress bar */}
-          <div className="flex flex-col gap-1.5">
-            <div
-              ref={progressRef}
-              onClick={seek}
-              className="w-full h-2 rounded-full cursor-pointer overflow-hidden"
-              style={{ backgroundColor: 'hsl(var(--muted))' }}
-            >
-              <div
-                className="h-full rounded-full transition-all duration-100"
-                style={{ width: `${pct}%`, backgroundColor: '#2563eb' }}
-              />
-            </div>
-            <div
-              className="flex justify-between text-[10px]"
-              style={{ color: 'hsl(var(--muted-foreground))' }}
-            >
+          <div className="flex flex-col gap-1">
+            <label htmlFor="audio-seek" className="sr-only">
+              Position in {title}
+            </label>
+            <input
+              id="audio-seek"
+              type="range"
+              min={0}
+              max={duration || 0}
+              step={1}
+              value={Math.floor(current)}
+              onChange={(e) => seekTo(Number(e.target.value))}
+              disabled={!duration}
+              aria-valuetext={`${spoken(current)} of ${spoken(duration)}`}
+              className="h-11 w-full cursor-pointer accent-ink pointer-fine:h-6"
+            />
+            <div className="flex justify-between font-mono text-xs text-ink-2 tabular">
               <span>{fmt(current)}</span>
-              <span>{fmt(duration)}</span>
+              <span>{duration ? fmt(duration) : '--:--'}</span>
             </div>
           </div>
 
-          {/* Controls */}
-          <div className="flex items-center gap-3">
-            {/* Skip back */}
+          <div className="flex items-center gap-1">
             <button
-              onClick={() => skip(-10)}
-              className="p-2 rounded-xl transition-colors"
-              style={{ color: 'hsl(var(--muted-foreground))' }}
-              title="Back 10s"
+              type="button"
+              onClick={() => seekTo(current - 15)}
+              disabled={!duration}
+              className={ROUND}
+              aria-label="Back 15 seconds"
             >
-              <SkipBack className="w-5 h-5" />
+              <RotateCcw aria-hidden className="size-5" />
             </button>
-
-            {/* Play/pause */}
             <button
+              type="button"
               onClick={togglePlay}
-              disabled={loading && !error}
-              className="w-12 h-12 rounded-full flex items-center justify-center transition-colors disabled:opacity-60"
-              style={{ backgroundColor: '#2563eb', color: '#ffffff' }}
+              disabled={loading && !duration}
+              aria-label={playing ? 'Pause' : 'Play'}
+              className="inline-flex size-12 items-center justify-center rounded-full bg-ink text-paper hover:bg-ink/90 disabled:opacity-60"
             >
-              {loading ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
+              {loading && !playing ? (
+                <Spinner />
               ) : playing ? (
-                <Pause className="w-5 h-5" />
+                <Pause aria-hidden className="size-5" />
               ) : (
-                <Play className="w-5 h-5 ml-0.5" />
+                <Play aria-hidden className="ml-0.5 size-5" />
               )}
             </button>
-
-            {/* Skip forward */}
             <button
-              onClick={() => skip(10)}
-              className="p-2 rounded-xl transition-colors"
-              style={{ color: 'hsl(var(--muted-foreground))' }}
-              title="Forward 10s"
+              type="button"
+              onClick={() => seekTo(current + 15)}
+              disabled={!duration}
+              className={ROUND}
+              aria-label="Forward 15 seconds"
             >
-              <SkipForward className="w-5 h-5" />
+              <RotateCw aria-hidden className="size-5" />
             </button>
 
             <div className="flex-1" />
 
-            {/* Volume */}
             <button
-              onClick={toggleMute}
-              className="p-1.5 rounded-lg"
-              style={{ color: 'hsl(var(--muted-foreground))' }}
+              type="button"
+              onClick={cycleSpeed}
+              className="min-h-11 min-w-12 rounded-control px-2 font-mono text-sm font-semibold hover:bg-sunken"
+              aria-label={`Playback speed ${speed} times. Change speed`}
             >
-              {muted || volume === 0 ? (
-                <VolumeX className="w-4 h-4" />
+              {speed}×
+            </button>
+            <button
+              type="button"
+              onClick={toggleMute}
+              className={ROUND}
+              aria-pressed={muted}
+              aria-label="Mute"
+            >
+              {muted ? (
+                <VolumeX aria-hidden className="size-5" />
               ) : (
-                <Volume2 className="w-4 h-4" />
+                <Volume2 aria-hidden className="size-5" />
               )}
             </button>
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={muted ? 0 : volume}
-              onChange={handleVolume}
-              className="w-20 accent-blue-600"
-            />
           </div>
         </>
       )}

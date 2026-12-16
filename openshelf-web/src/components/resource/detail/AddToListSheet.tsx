@@ -25,6 +25,7 @@ export function AddToListSheet({
   const [lists, setLists] = useState<ListSummary[] | null>(null);
   const [added, setAdded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!open || lists) return;
@@ -42,12 +43,13 @@ export function AddToListSheet({
 
   const add = async (list: ListSummary) => {
     setBusy(list.id);
+    setError(null);
     try {
       await api.lists.addItem(list.id, resourceId);
       setAdded((prev) => new Set(prev).add(list.id));
       toast.success(`Added to ${list.title}`);
     } catch (err: unknown) {
-      toast.error(getErrorMessage(err, 'Couldn’t add it to that list.'));
+      setError(getErrorMessage(err, `Couldn’t add it to ${list.title}. Try again.`));
     } finally {
       setBusy(null);
     }
@@ -65,34 +67,41 @@ export function AddToListSheet({
           </Link>
         </div>
       ) : (
-        <ul className="py-1">
-          {lists.map((list) => {
-            const isAdded = added.has(list.id);
-            return (
-              <li key={list.id}>
-                <button
-                  type="button"
-                  disabled={busy === list.id || isAdded}
-                  onClick={() => add(list)}
-                  className="flex w-full min-h-12 items-center gap-3 px-4 text-left text-base hover:bg-sunken disabled:opacity-70"
-                >
-                  {isAdded ? (
-                    <Check className="size-5 text-success" aria-hidden />
-                  ) : (
-                    <Plus className="size-5 text-ink-2" aria-hidden />
-                  )}
-                  <span className="flex-1">{list.title}</span>
-                  {isAdded && <span className="text-sm text-success">Added</span>}
-                </button>
-              </li>
-            );
-          })}
-          <li className="border-t border-rule px-4 py-3">
-            <Link href="/lists" className="prose-link text-sm font-semibold" onClick={onClose}>
-              Manage lists
-            </Link>
-          </li>
-        </ul>
+        <>
+          {error && (
+            <p role="alert" className="mx-4 mt-3 text-sm text-error">
+              {error}
+            </p>
+          )}
+          <ul className="py-1">
+            {lists.map((list) => {
+              const isAdded = added.has(list.id);
+              return (
+                <li key={list.id}>
+                  <button
+                    type="button"
+                    disabled={busy === list.id || isAdded}
+                    onClick={() => add(list)}
+                    className="flex w-full min-h-12 items-center gap-3 px-4 text-left text-base hover:bg-sunken disabled:opacity-70"
+                  >
+                    {isAdded ? (
+                      <Check className="size-5 text-success" aria-hidden />
+                    ) : (
+                      <Plus className="size-5 text-ink-2" aria-hidden />
+                    )}
+                    <span className="flex-1">{list.title}</span>
+                    {isAdded && <span className="text-sm text-success">Added</span>}
+                  </button>
+                </li>
+              );
+            })}
+            <li className="border-t border-rule px-4 py-3">
+              <Link href="/lists" className="prose-link text-sm font-semibold" onClick={onClose}>
+                Manage lists
+              </Link>
+            </li>
+          </ul>
+        </>
       )}
     </Sheet>
   );

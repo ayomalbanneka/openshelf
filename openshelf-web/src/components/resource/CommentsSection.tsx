@@ -2,20 +2,9 @@
 import { useState, useEffect } from 'react';
 import { useAuthStore } from '@/store/auth.store';
 import { api } from '@/lib/api';
-import { toast } from '@/lib/toast';
-import { Comment } from './Comment';
+import { Comment, type CommentData } from './Comment';
 import Link from 'next/link';
 import { Button } from '@/components/ui/Button';
-
-interface CommentData {
-  id: string;
-  body: string;
-  createdAt: string;
-  updatedAt: string;
-  authorId: string;
-  author: { id: string; name: string; avatarUrl?: string };
-  replies: CommentData[];
-}
 
 export function CommentsSection({ slug }: { slug: string }) {
   const { user } = useAuthStore();
@@ -23,34 +12,33 @@ export function CommentsSection({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [body, setBody] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [postError, setPostError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
 
   useEffect(() => {
     api.comments
       .getForResource(slug)
       .then(setComments)
-      .catch(() => {})
+      .catch(() => setLoadFailed(true))
       .finally(() => setLoading(false));
   }, [slug]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!body.trim()) return;
     setSubmitting(true);
-    try {
-      const comment = await api.comments.create(slug, body);
-      setComments((prev) => [comment, ...prev]);
-      setBody('');
-      toast.success('Comment posted');
-    } catch (err: unknown) {
-      const message =
-        typeof err === 'object' && err !== null && 'response' in err
-          ? ((err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-            'Failed to post comment')
-          : 'Failed to post comment';
-      toast.error(message);
-    } finally {
-      setSubmitting(false);
-    }
+    setPostError(null);
+    api.comments
+      .create(slug, body)
+      .then((comment: CommentData) => {
+        setComments((prev) => [comment, ...prev]);
+        setBody('');
+      })
+      .catch((err: unknown) => {
+        const data = (err as { response?: { data?: { message?: string } } })?.response?.data;
+        setPostError(data?.message ?? "Your comment wasn't posted. Try again.");
+      })
+      .finally(() => setSubmitting(false));
   };
 
   // Add a reply to the correct parent in the tree
@@ -102,7 +90,9 @@ export function CommentsSection({ slug }: { slug: string }) {
     setComments(deleteInTree);
   };
 
-  const totalCount = comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
+  const countAll = (list: CommentData[]): number =>
+    list.reduce((n, c) => n + 1 + countAll(c.replies ?? []), 0);
+  const totalCount = countAll(comments);
 
   return (
     <section aria-labelledby="comments-heading" className="cv-auto">
@@ -125,8 +115,15 @@ export function CommentsSection({ slug }: { slug: string }) {
               onChange={(e) => setBody(e.target.value)}
               placeholder="Ask a question or add a note for other readers"
               rows={3}
-              className="w-full rounded-control border border-field bg-surface px-3 py-2 text-base resize-y"
+              aria-invalid={!!postError || undefined}
+              aria-describedby={postError ? 'new-comment-error' : undefined}
+              className="w-full rounded-control border border-field bg-surface px-3 py-2 text-base resize-y [field-sizing:content]"
             />
+            {postError && (
+              <p id="new-comment-error" role="alert" className="text-sm text-error">
+                {postError}
+              </p>
+            )}
             <Button
               type="submit"
               size="sm"
@@ -165,6 +162,10 @@ export function CommentsSection({ slug }: { slug: string }) {
             </div>
           ))}
         </div>
+      ) : loadFailed ? (
+        <p role="alert" className="border-t border-rule py-6 text-sm text-ink-2">
+          Comments didn&apos;t load. Refresh the page to try again.
+        </p>
       ) : comments.length === 0 ? (
         <p className="border-t border-rule py-6 text-sm text-ink-2">No comments yet.</p>
       ) : (
