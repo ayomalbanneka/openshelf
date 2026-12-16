@@ -14,6 +14,7 @@ router.get('/me/stats', authenticate, controller.getMyStats);
 // IDs of every resource the signed-in user has bookmarked. The web app loads
 // this once per session so cards don't each ask for their own bookmark state.
 router.get('/me/bookmark-ids', authenticate, controller.getMyBookmarkIds);
+router.get('/me/bookmarks', authenticate, controller.getMyBookmarks);
 
 // Public
 router.get('/:id', controller.getProfile);

@@ -282,6 +282,41 @@ const getMyBookmarkIds = async (req, res, next) => {
   }
 };
 
+// Resources the current user has saved, newest first. Feeds the Library page.
+const getMyBookmarks = async (req, res, next) => {
+  try {
+    const { page, limit, skip, take } = paginate(req.query);
+    const where = { userId: req.user.id, resource: { isPublished: true } };
+
+    const [rows, total] = await Promise.all([
+      prisma.bookmark.findMany({
+        where,
+        orderBy: { createdAt: 'desc' },
+        skip,
+        take,
+        include: {
+          resource: {
+            include: {
+              category: { select: { id: true, name: true, slug: true } },
+              uploadedBy: { select: { id: true, name: true } },
+              _count: { select: { reviews: true, bookmarks: true } },
+            },
+          },
+        },
+      }),
+      prisma.bookmark.count({ where }),
+    ]);
+
+    res.set('Cache-Control', 'private, no-store');
+    res.json({
+      data: rows.map((r) => ({ ...r.resource, savedAt: r.createdAt })),
+      meta: paginateMeta(total, page, limit),
+    });
+  } catch (err) {
+    next(err);
+  }
+};
+
 const getMyStats = async (req, res, next) => {
   try {
     const userId = req.user.id;
@@ -404,5 +439,6 @@ export {
   getUploads,
   getMyStats,
   getMyBookmarkIds,
+  getMyBookmarks,
   updateNotificationPrefs,
 };
