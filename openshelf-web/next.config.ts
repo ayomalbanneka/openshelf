@@ -1,17 +1,20 @@
-import type { NextConfig } from "next";
+import type { NextConfig } from 'next';
+
+// Covers and thumbnails are served from object storage (MinIO locally, R2 or
+// S3 in production). Only that host may be optimised by next/image; an open
+// `**` pattern would let anyone use this server as an image proxy.
+const storageUrl = new URL(process.env.NEXT_PUBLIC_STORAGE_URL || 'http://localhost:9000/openshelf');
 
 const nextConfig: NextConfig = {
-  /* config options here */
   reactCompiler: true,
   images: {
+    formats: ['image/avif', 'image/webp'],
     remotePatterns: [
       {
-        protocol: 'http',
-        hostname: '**',
-      },
-      {
-        protocol: 'https',
-        hostname: '**',
+        protocol: storageUrl.protocol.replace(':', '') as 'http' | 'https',
+        hostname: storageUrl.hostname,
+        port: storageUrl.port,
+        pathname: `${storageUrl.pathname.replace(/\/$/, '')}/**`,
       },
     ],
   },

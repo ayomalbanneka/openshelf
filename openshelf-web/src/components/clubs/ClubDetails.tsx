@@ -171,7 +171,7 @@ export function ClubDetail({ club }: { club: Club }) {
             <p className="text-xs mt-2" style={{ color: 'hsl(var(--muted-foreground))' }}>
               {memberCount} members · {club._count.discussions} discussions · created by{' '}
               <Link
-                href={`/users/${club.createdBy.id}`}
+                href={`/user/${club.createdBy.id}`}
                 className="hover:text-blue-600 transition-colors"
               >
                 {club.createdBy.name}
@@ -404,7 +404,7 @@ export function ClubDetail({ club }: { club: Club }) {
           {club.members.map((m) => (
             <Link
               key={m.user.id}
-              href={`/users/${m.user.id}`}
+              href={`/user/${m.user.id}`}
               className="flex items-center gap-2 p-3 rounded-xl transition-colors hover:-translate-y-0.5"
               style={{
                 border: '1px solid hsl(var(--border))',

@@ -43,7 +43,7 @@ export function Navbar() {
     >
       <div className="max-w-7xl mx-auto px-4 h-14 flex items-center justify-between gap-4">
         {/* Logo */}
-        <a href="#top" className="flex items-center gap-2.5 group">
+        <Link href="/" className="flex items-center gap-2.5 group">
           <div className="relative">
             <div className="w-9 h-9 bg-linear-to-br from-blue-500 to-indigo-600 rounded-xl flex items-center justify-center shadow-lg shadow-blue-500/25 group-hover:shadow-blue-500/40 transition-shadow">
               <BookOpen className="w-5 h-5 text-white" />
@@ -52,7 +52,7 @@ export function Navbar() {
           <span className="text-xl font-bold tracking-tight text-foreground">
             Open<span className="text-blue-600">Shelf</span>
           </span>
-        </a>
+        </Link>
 
         {/* Nav links */}
         <nav className="hidden md:flex items-center gap-1">

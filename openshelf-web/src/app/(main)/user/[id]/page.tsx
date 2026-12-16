@@ -27,7 +27,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return {
     title,
     description,
-    alternates: { canonical: `${process.env.NEXT_PUBLIC_APP_URL}/users/${id}` },
+    alternates: { canonical: `${process.env.NEXT_PUBLIC_APP_URL}/user/${id}` },
     openGraph: {
       title,
       description,
