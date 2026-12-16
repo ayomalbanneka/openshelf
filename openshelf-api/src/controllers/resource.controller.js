@@ -2,8 +2,18 @@ import * as resourceService from '../services/resource.service.js';
 
 const list = async (req, res, next) => {
   try {
-    const { type, category, language, search, page, limit } = req.query;
-    const result = await resourceService.list({ type, category, language, search, page, limit });
+    const { type, category, language, search, sort, subject, year, page, limit } = req.query;
+    const result = await resourceService.list({
+      type,
+      category,
+      language,
+      search,
+      sort,
+      subject,
+      year,
+      page,
+      limit,
+    });
     res.json(result);
   } catch (err) {
     next(err);

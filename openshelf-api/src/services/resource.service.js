@@ -4,11 +4,35 @@ import slugify from '../utils/slugify.js';
 import { uploadFile, deleteFile } from './storage.service.js';
 import { validateFileBytes } from '../utils/validateFileBytes.js';
 import { paginate, paginateMeta } from '../utils/pagination.js';
-import { emailQueue, searchQueue, thumbnailQueue, notifyQueue, scanQueue } from '../queues/queues.js';
+import {
+  emailQueue,
+  searchQueue,
+  thumbnailQueue,
+  notifyQueue,
+  scanQueue,
+} from '../queues/queues.js';
 import * as badgeService from './badge.service.js';
 
 // List
-const list = async ({ type, category, language, search, page = 1, limit = 20 }) => {
+// Sort orders for the standard (non-search) path. Search results stay ranked by relevance.
+const SORTS = {
+  newest: { createdAt: 'desc' },
+  oldest: { createdAt: 'asc' },
+  popular: { viewCount: 'desc' },
+  title: { title: 'asc' },
+};
+
+const list = async ({
+  type,
+  category,
+  language,
+  search,
+  sort,
+  subject,
+  year,
+  page = 1,
+  limit = 20,
+}) => {
   const { page: safePage, limit: safeLimit, skip, take } = paginate({ page, limit });
 
   // ── Full-text search path
@@ -97,11 +121,19 @@ const list = async ({ type, category, language, search, page = 1, limit = 20 }) 
   }
 
   // Standard filter path (no search term)
+  // Exam paper filters: subject (partial, case-insensitive) and year.
+  const examYear = Number.parseInt(year, 10);
+  const examFilter = {
+    ...(subject && { subject: { contains: String(subject).trim(), mode: 'insensitive' } }),
+    ...(Number.isInteger(examYear) && { year: examYear }),
+  };
+
   const where = {
     isPublished: true,
     ...(type && { type }),
     ...(language && { language }),
     ...(category && { category: { slug: category } }),
+    ...(Object.keys(examFilter).length > 0 && { examPaper: { is: examFilter } }),
   };
 
   const [data, total] = await Promise.all([
@@ -109,11 +141,12 @@ const list = async ({ type, category, language, search, page = 1, limit = 20 }) 
       where,
       skip,
       take,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [SORTS[sort] ?? SORTS.newest, { id: 'asc' }],
       include: {
         category: { select: { id: true, name: true, slug: true } },
         uploadedBy: { select: { id: true, name: true } },
         tags: { include: { tag: true } },
+        examPaper: { select: { subject: true, year: true, grade: true, examType: true } },
         _count: { select: { reviews: true, bookmarks: true } },
       },
     }),
