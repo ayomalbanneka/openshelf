@@ -93,7 +93,10 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
       {/* Avatar */}
       <div
         className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mt-0.5"
-        style={{ backgroundColor: isDeleted ? 'hsl(var(--muted))' : '#2563eb' }}
+        style={{
+          backgroundColor: isDeleted ? 'var(--sunken)' : 'var(--ink)',
+          color: 'var(--paper)',
+        }}
       >
         {isDeleted ? '?' : comment.author.name.charAt(0).toUpperCase()}
       </div>
@@ -120,7 +123,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
               value={editBody}
               onChange={(e) => setEditBody(e.target.value)}
               rows={3}
-              className="w-full rounded-lg px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-control border-field bg-surface px-3 py-2 text-base resize-y"
               style={inputStyle}
               autoFocus
             />
@@ -128,7 +131,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
               <button
                 type="submit"
                 disabled={submitting}
-                className="px-3 py-1 rounded-lg text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                className="min-h-11 pointer-fine:min-h-8 px-3 rounded-control text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-50"
               >
                 {submitting ? 'Saving…' : 'Save'}
               </button>
@@ -166,7 +169,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
             {user && canReply && (
               <button
                 onClick={() => setShowReplyForm(!showReplyForm)}
-                className="text-xs font-medium transition-colors hover:text-blue-600"
+                className="min-h-11 pointer-fine:min-h-8 text-xs font-semibold transition-colors hover:text-ink"
                 style={{ color: 'hsl(var(--muted-foreground))' }}
               >
                 {showReplyForm ? 'Cancel' : 'Reply'}
@@ -175,7 +178,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
             {isAuthor && (
               <button
                 onClick={() => setEditing(true)}
-                className="text-xs font-medium transition-colors hover:text-blue-600"
+                className="min-h-11 pointer-fine:min-h-8 text-xs font-semibold transition-colors hover:text-ink"
                 style={{ color: 'hsl(var(--muted-foreground))' }}
               >
                 Edit
@@ -201,7 +204,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
               onChange={(e) => setReplyBody(e.target.value)}
               placeholder={`Reply to ${comment.author.name}…`}
               rows={2}
-              className="w-full rounded-lg px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500"
+              className="w-full rounded-control border-field bg-surface px-3 py-2 text-base resize-y"
               style={inputStyle}
               autoFocus
             />
@@ -209,7 +212,7 @@ export function Comment({ comment, slug, depth = 0, onReplyAdded, onUpdated, onD
               <button
                 type="submit"
                 disabled={submitting || !replyBody.trim()}
-                className="px-3 py-1 rounded-lg text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 disabled:opacity-50"
+                className="min-h-11 pointer-fine:min-h-8 px-3 rounded-control text-xs font-semibold text-paper bg-ink hover:bg-ink/90 disabled:opacity-50"
               >
                 {submitting ? 'Posting…' : 'Post reply'}
               </button>

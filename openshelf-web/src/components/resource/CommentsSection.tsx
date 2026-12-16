@@ -5,6 +5,7 @@ import { api } from '@/lib/api';
 import { toast } from '@/lib/toast';
 import { Comment } from './Comment';
 import Link from 'next/link';
+import { Button } from '@/components/ui/Button';
 
 interface CommentData {
   id: string;
@@ -101,120 +102,73 @@ export function CommentsSection({ slug }: { slug: string }) {
     setComments(deleteInTree);
   };
 
-  const inputStyle = {
-    border: '1px solid hsl(var(--border))',
-    backgroundColor: 'hsl(var(--background))',
-    color: 'hsl(var(--foreground))',
-  };
-
   const totalCount = comments.reduce((acc, c) => acc + 1 + (c.replies?.length || 0), 0);
 
   return (
-    <div className="mt-14">
-      <h2 className="text-xl font-bold mb-6">
+    <section aria-labelledby="comments-heading" className="cv-auto">
+      <h2 id="comments-heading" className="font-display text-2xl font-semibold mb-4">
         Comments
         {totalCount > 0 && (
-          <span
-            className="text-sm font-normal ml-2"
-            style={{ color: 'hsl(var(--muted-foreground))' }}
-          >
-            {totalCount}
-          </span>
+          <span className="ml-2 font-mono text-sm font-normal text-ink-2">{totalCount}</span>
         )}
       </h2>
 
-      {/* Comment form */}
       {user ? (
         user.isEmailVerified ? (
-          <form onSubmit={handleSubmit} className="flex gap-3 mb-8">
-            <div
-              className="h-8 w-8 rounded-full flex items-center justify-center text-xs font-bold text-white shrink-0 mt-1"
-              style={{ backgroundColor: '#2563eb' }}
+          <form onSubmit={handleSubmit} className="mb-8 flex flex-col gap-2">
+            <label htmlFor="new-comment" className="sr-only">
+              Leave a comment
+            </label>
+            <textarea
+              id="new-comment"
+              value={body}
+              onChange={(e) => setBody(e.target.value)}
+              placeholder="Ask a question or add a note for other readers"
+              rows={3}
+              className="w-full rounded-control border border-field bg-surface px-3 py-2 text-base resize-y"
+            />
+            <Button
+              type="submit"
+              size="sm"
+              className="self-end"
+              disabled={submitting || !body.trim()}
             >
-              {user.name.charAt(0).toUpperCase()}
-            </div>
-            <div className="flex-1 flex flex-col gap-2">
-              <textarea
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                placeholder="Leave a comment…"
-                rows={3}
-                className="w-full rounded-xl px-3 py-2 text-sm outline-none resize-none focus:ring-2 focus:ring-blue-500"
-                style={inputStyle}
-              />
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={submitting || !body.trim()}
-                  className="px-4 py-2 rounded-lg bg-blue-600 text-white text-sm font-medium hover:bg-blue-700 transition-colors disabled:opacity-50"
-                >
-                  {submitting ? 'Posting…' : 'Post comment'}
-                </button>
-              </div>
-            </div>
+              {submitting ? 'Posting…' : 'Post comment'}
+            </Button>
           </form>
         ) : (
-          <div
-            className="flex items-center gap-3 p-4 rounded-xl mb-8"
-            style={{
-              backgroundColor: '#fffbeb',
-              border: '1px solid #fcd34d',
-            }}
-          >
-            <span>⚠️</span>
-            <p className="text-sm text-amber-800">
-              <Link href="/verify-email" className="font-medium hover:underline">
-                Verify your email
-              </Link>{' '}
-              to leave a comment.
-            </p>
-          </div>
-        )
-      ) : (
-        <div
-          className="flex items-center gap-3 p-4 rounded-xl mb-8"
-          style={{
-            border: '1px solid hsl(var(--border))',
-            backgroundColor: 'hsl(var(--muted) / 0.4)',
-          }}
-        >
-          <p className="text-sm" style={{ color: 'hsl(var(--muted-foreground))' }}>
-            <Link href="/login" className="text-blue-600 font-medium hover:underline">
-              Sign in
+          <p className="mb-8 border-l-4 border-highlight bg-sunken px-4 py-3 text-sm">
+            <Link href="/verify-email" className="prose-link font-semibold">
+              Verify your email
             </Link>{' '}
             to leave a comment.
           </p>
-        </div>
+        )
+      ) : (
+        <p className="mb-8 text-sm text-ink-2">
+          <Link
+            href={`/login?next=${encodeURIComponent(`/resources/${slug}`)}`}
+            className="prose-link font-semibold"
+          >
+            Sign in
+          </Link>{' '}
+          to leave a comment.
+        </p>
       )}
 
-      {/* Comment list */}
       {loading ? (
-        <div className="flex flex-col gap-4">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="flex gap-3">
-              <div
-                className="h-8 w-8 rounded-full animate-pulse shrink-0"
-                style={{ backgroundColor: 'hsl(var(--muted))' }}
-              />
-              <div className="flex-1 flex flex-col gap-2">
-                <div
-                  className="h-4 w-32 rounded animate-pulse"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                />
-                <div
-                  className="h-16 rounded-lg animate-pulse"
-                  style={{ backgroundColor: 'hsl(var(--muted))' }}
-                />
-              </div>
+        <div className="flex flex-col gap-4" aria-busy="true">
+          {[1, 2].map((i) => (
+            <div key={i} className="flex flex-col gap-2">
+              <div className="h-4 w-32 rounded-[2px] bg-sunken animate-pulse" />
+              <div className="h-14 rounded-[2px] bg-sunken animate-pulse" />
             </div>
           ))}
         </div>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-center py-10" style={{ color: 'hsl(var(--muted-foreground))' }}>
-          No comments yet. {user?.isEmailVerified ? 'Be the first!' : ''}
-        </p>
+        <p className="border-t border-rule py-6 text-sm text-ink-2">No comments yet.</p>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 border-t border-rule pt-6">
           {comments.map((comment) => (
             <Comment
               key={comment.id}
@@ -228,6 +182,6 @@ export function CommentsSection({ slug }: { slug: string }) {
           ))}
         </div>
       )}
-    </div>
+    </section>
   );
 }
