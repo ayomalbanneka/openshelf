@@ -13,17 +13,21 @@ export async function recentByType(limit = 8) {
         const res = await fetch(`${API}/resources?type=${type}&limit=${limit}`, {
           next: { revalidate: 300 },
         });
-        if (!res.ok) return { type, items: [] as CatalogResource[] };
+        if (!res.ok) return { type, items: [] as CatalogResource[], total: 0 };
         const body = await res.json();
-        return { type, items: (body.data ?? []) as CatalogResource[] };
+        const items = (body.data ?? []) as CatalogResource[];
+        const total = typeof body.meta?.total === 'number' ? body.meta.total : items.length;
+        return { type, items, total };
       } catch {
-        return { type, items: [] as CatalogResource[] };
+        return { type, items: [] as CatalogResource[], total: 0 };
       }
     })
   );
   return results.filter((r) => r.items.length > 0) as {
     type: ResourceType;
     items: CatalogResource[];
+    /** The real number of published resources of this type, from the API. */
+    total: number;
   }[];
 }
 

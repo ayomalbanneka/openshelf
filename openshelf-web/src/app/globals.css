@@ -295,3 +295,665 @@ mark.search-highlight {
     animation: none !important;
   }
 }
+
+/* ─────────────────────────────────────────────────────────────
+   Illustrations (components/illustrations). Small looping scenes, drawn in
+   SVG with the theme tokens so they follow light and dark mode. Each scene's
+   resting state, with no animation, is its finished picture: that is what
+   people who ask for reduced motion see.
+   ───────────────────────────────────────────────────────────── */
+.scene * {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.scene .sc-loop,
+.scene [class*='sc-'] {
+  animation-fill-mode: both;
+  animation-iteration-count: infinite;
+  animation-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+/* Mail: an envelope flies to the inbox, then the code appears. 6 s. */
+.sc-trail {
+  animation: sc-dash 1.2s linear infinite;
+}
+.sc-envelope {
+  animation: sc-fly 6s;
+  opacity: 0;
+}
+.sc-badge {
+  animation: sc-pop 6s;
+  transform-origin: center;
+}
+.sc-row-new {
+  animation: sc-row 6s;
+}
+.sc-card {
+  animation: sc-rise 6s;
+}
+.sc-digit {
+  animation: sc-digit 6s;
+}
+
+@keyframes sc-dash {
+  to {
+    stroke-dashoffset: -20;
+  }
+}
+@keyframes sc-fly {
+  0% {
+    opacity: 0;
+    transform: translate(0, 10px) rotate(-8deg);
+  }
+  8% {
+    opacity: 1;
+    transform: translate(0, 0) rotate(-8deg);
+  }
+  25% {
+    transform: translate(90px, -70px) rotate(4deg) scale(0.8);
+  }
+  40% {
+    opacity: 1;
+    transform: translate(190px, -60px) rotate(0) scale(0.35);
+  }
+  44%,
+  100% {
+    opacity: 0;
+    transform: translate(195px, -58px) scale(0.3);
+  }
+}
+@keyframes sc-pop {
+  0%,
+  40% {
+    transform: scale(0);
+  }
+  46% {
+    transform: scale(1.3);
+  }
+  50%,
+  92% {
+    transform: scale(1);
+  }
+  100% {
+    transform: scale(0);
+  }
+}
+@keyframes sc-row {
+  0%,
+  40% {
+    opacity: 0;
+    transform: translateX(-12px);
+  }
+  48%,
+  92% {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sc-rise {
+  0%,
+  48% {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  56%,
+  92% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes sc-digit {
+  0%,
+  56% {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  62%,
+  92% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Unlock: the key goes in, the shackle lifts, a new password fills. 6 s. */
+.sc-key {
+  animation: sc-key 6s;
+}
+.sc-shackle {
+  animation: sc-shackle 6s;
+}
+.sc-keyhole {
+  animation: sc-glow 6s;
+}
+.sc-dot {
+  animation: sc-dot 6s;
+}
+.sc-strength {
+  transform-origin: left center;
+  animation: sc-strength 6s;
+}
+.sc-strong {
+  animation: sc-strong 6s;
+}
+
+@keyframes sc-key {
+  0% {
+    opacity: 0;
+    transform: translateX(60px);
+  }
+  6% {
+    opacity: 1;
+    transform: translateX(60px);
+  }
+  20% {
+    transform: translateX(0);
+  }
+  28%,
+  36% {
+    opacity: 1;
+    transform: translateX(0) rotateX(180deg);
+  }
+  42%,
+  100% {
+    opacity: 0;
+    transform: translateX(0) rotateX(180deg);
+  }
+}
+@keyframes sc-shackle {
+  0%,
+  28% {
+    transform: translateY(0);
+  }
+  36%,
+  92% {
+    transform: translateY(-30px);
+  }
+  100% {
+    transform: translateY(0);
+  }
+}
+@keyframes sc-glow {
+  0%,
+  22% {
+    fill: var(--paper);
+  }
+  28%,
+  92% {
+    fill: var(--highlight);
+  }
+  100% {
+    fill: var(--paper);
+  }
+}
+@keyframes sc-dot {
+  0%,
+  36% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  40%,
+  92% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sc-strength {
+  0%,
+  40% {
+    transform: scaleX(0);
+  }
+  68%,
+  92% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(0);
+  }
+}
+@keyframes sc-strong {
+  0%,
+  66% {
+    opacity: 0;
+  }
+  72%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Staff: password, then code, then the shield closes with a tick. 7 s. */
+.sc-pw-dot {
+  animation: sc-pw-dot 7s;
+}
+.sc-box {
+  animation: sc-box 7s;
+}
+.sc-box-digit {
+  animation: sc-box-digit 7s;
+}
+.sc-link {
+  animation: sc-link 7s;
+}
+.sc-shield-fill {
+  animation: sc-shield 7s;
+}
+.sc-tick {
+  stroke-dasharray: 80;
+  animation: sc-tick 7s;
+}
+.sc-step-done {
+  animation: sc-step 7s;
+}
+
+@keyframes sc-pw-dot {
+  0%,
+  4% {
+    opacity: 0;
+    transform: scale(0);
+  }
+  8%,
+  92% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sc-box {
+  0%,
+  34% {
+    fill: var(--surface);
+  }
+  38%,
+  92% {
+    fill: var(--highlight);
+  }
+  100% {
+    fill: var(--surface);
+  }
+}
+@keyframes sc-box-digit {
+  0%,
+  34% {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  38%,
+  92% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sc-link {
+  0%,
+  60% {
+    stroke-dashoffset: 120;
+  }
+  68%,
+  92% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 120;
+  }
+}
+@keyframes sc-shield {
+  0%,
+  66% {
+    opacity: 0;
+    transform: scale(0.6);
+  }
+  72% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+  76%,
+  92% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+  }
+}
+@keyframes sc-tick {
+  0%,
+  72% {
+    stroke-dashoffset: 80;
+  }
+  80%,
+  92% {
+    stroke-dashoffset: 0;
+  }
+  100% {
+    stroke-dashoffset: 80;
+  }
+}
+@keyframes sc-step {
+  0%,
+  24% {
+    opacity: 0;
+  }
+  28%,
+  92% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Shelf: books drop onto the shelf once, then the reading card keeps moving. */
+.sc-book {
+  animation: sc-book 700ms cubic-bezier(0.34, 1.3, 0.64, 1) both;
+  animation-iteration-count: 1 !important;
+}
+.sc-lean {
+  transform-origin: left bottom;
+  animation: sc-lean 5s ease-in-out infinite;
+}
+.sc-ribbon {
+  transform-origin: center top;
+  animation: sc-sway 3s ease-in-out infinite;
+}
+.sc-float {
+  animation: sc-float 4s ease-in-out infinite;
+}
+.sc-read {
+  transform-origin: left center;
+  animation: sc-read 5s ease-in-out infinite;
+}
+
+@keyframes sc-book {
+  from {
+    opacity: 0;
+    transform: translateY(-120px);
+  }
+  60% {
+    opacity: 1;
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+@keyframes sc-lean {
+  0%,
+  100% {
+    transform: rotate(-14deg);
+  }
+  50% {
+    transform: rotate(-10deg);
+  }
+}
+@keyframes sc-sway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(4deg);
+  }
+}
+@keyframes sc-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes sc-read {
+  0% {
+    transform: scaleX(0.1);
+  }
+  70%,
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+/* ─────────────────────────────────────────────────────────────
+   Landing page motion.
+   ───────────────────────────────────────────────────────────── */
+
+/* The highlighter stroke under the headline draws itself once. */
+.hl-sweep {
+  background-image: linear-gradient(var(--highlight), var(--highlight));
+  background-repeat: no-repeat;
+  background-position: 0 88%;
+  background-size: 100% 0.32em;
+  animation: hl-sweep 900ms 400ms cubic-bezier(0.6, 0, 0.2, 1) both;
+}
+@keyframes hl-sweep {
+  from {
+    background-size: 0% 0.32em;
+  }
+}
+
+.rise-in {
+  animation: rise-in 700ms cubic-bezier(0.2, 0, 0, 1) both;
+}
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+}
+
+/* Sections fade up as they scroll into view, where the browser can tie
+   animation to scrolling. Elsewhere they are simply there. */
+@supports (animation-timeline: view()) {
+  .reveal {
+    animation: rise-in linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 60%;
+  }
+}
+
+/* Hero covers drift a few pixels, each on its own beat. */
+.drift {
+  animation: drift 7s ease-in-out infinite;
+}
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0) rotate(var(--tilt, 0deg));
+  }
+  50% {
+    transform: translateY(-10px) rotate(var(--tilt, 0deg));
+  }
+}
+
+/* A highlighter that moves down a page, as if someone is reading it. */
+.read-line {
+  animation: read-line 4.5s ease-in-out infinite;
+}
+@keyframes read-line {
+  0% {
+    transform: translateY(0) scaleX(0.15);
+    transform-origin: left;
+  }
+  20% {
+    transform: translateY(0) scaleX(1);
+  }
+  25% {
+    transform: translateY(1.25rem) scaleX(0.15);
+  }
+  45% {
+    transform: translateY(1.25rem) scaleX(1);
+  }
+  50% {
+    transform: translateY(2.5rem) scaleX(0.15);
+  }
+  70%,
+  100% {
+    transform: translateY(2.5rem) scaleX(1);
+  }
+}
+
+/* Audio card: an equaliser. */
+.eq-bar {
+  transform-origin: bottom;
+  animation: eq 1.1s ease-in-out infinite alternate;
+}
+@keyframes eq {
+  from {
+    transform: scaleY(0.25);
+  }
+  to {
+    transform: scaleY(1);
+  }
+}
+
+/* Draws a stroke (the tick on the exam paper). */
+.draw {
+  stroke-dasharray: var(--len, 60);
+  animation: draw 4s ease-out infinite;
+}
+@keyframes draw {
+  0%,
+  30% {
+    stroke-dashoffset: var(--len, 60);
+  }
+  45%,
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+/* Words that take turns in one slot (the three languages). */
+.cycle {
+  display: grid;
+}
+.cycle > * {
+  grid-area: 1 / 1;
+  opacity: 0;
+  animation: cycle 9s infinite;
+}
+.cycle > :nth-child(2) {
+  animation-delay: 3s;
+}
+.cycle > :nth-child(3) {
+  animation-delay: 6s;
+}
+@keyframes cycle {
+  0% {
+    opacity: 0;
+    transform: translateY(0.4em);
+  }
+  5%,
+  30% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+  36%,
+  100% {
+    opacity: 0;
+    transform: translateY(-0.4em);
+  }
+}
+
+/* Covers that scroll sideways forever; paused on hover, focus or the button. */
+.marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee var(--marquee-duration, 60s) linear infinite;
+}
+.marquee[data-reverse] {
+  animation-direction: reverse;
+}
+.marquee-wrap:hover .marquee,
+.marquee-wrap:focus-within .marquee,
+.marquee-wrap[data-paused] .marquee {
+  animation-play-state: paused;
+}
+@keyframes marquee {
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+/* Chat bubbles in the clubs card arrive one after another. */
+.bubble {
+  animation: bubble 6s infinite both;
+}
+@keyframes bubble {
+  0% {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+  8%,
+  85% {
+    opacity: 1;
+    transform: none;
+  }
+  95%,
+  100% {
+    opacity: 0;
+  }
+}
+
+/* Contribution steps: the line between them fills as you scroll past. */
+@supports (animation-timeline: view()) {
+  .step-line {
+    transform-origin: top;
+    animation: step-line linear both;
+    animation-timeline: view();
+    animation-range: entry 20% cover 55%;
+  }
+}
+@keyframes step-line {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+/* Reduced motion: every illustration and landing animation rests on its final
+   frame. Rotating words show the first one; the cover rows stand still. */
+@media (prefers-reduced-motion: reduce) {
+  .scene.scene *,
+  .scene.scene,
+  .hl-sweep.hl-sweep,
+  .rise-in.rise-in,
+  .reveal.reveal,
+  .drift.drift,
+  .read-line.read-line,
+  .eq-bar.eq-bar,
+  .draw.draw,
+  .marquee.marquee,
+  .bubble.bubble,
+  .step-line.step-line {
+    animation: none !important;
+  }
+  .cycle.cycle > * {
+    animation: none !important;
+  }
+  .cycle.cycle > :first-child {
+    opacity: 1;
+  }
+}
+.scene .sc-trail {
+  animation-timing-function: linear;
+}

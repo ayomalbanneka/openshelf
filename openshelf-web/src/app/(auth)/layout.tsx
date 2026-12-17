@@ -14,7 +14,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
     <div className="flex min-h-dvh flex-col bg-paper">
       <SkipLink />
       <header className="border-b border-rule">
-        <div className="mx-auto flex h-14 w-full max-w-[58rem] items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 w-full max-w-[64rem] items-center justify-between px-4 sm:px-6">
           <Link href="/" aria-label="OpenShelf home" className="-mx-1 rounded-control px-1 py-2">
             <Wordmark />
           </Link>
@@ -28,7 +28,7 @@ export default function AuthLayout({ children }: { children: React.ReactNode }) 
         </div>
       </header>
       <main id="main" tabIndex={-1} className="flex-1 px-4 py-10 outline-none sm:px-6 sm:py-16">
-        <div className="mx-auto w-full max-w-[58rem]">{children}</div>
+        <div className="mx-auto w-full max-w-[64rem]">{children}</div>
       </main>
     </div>
   );

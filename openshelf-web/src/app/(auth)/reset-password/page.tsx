@@ -9,7 +9,8 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Spinner } from '@/components/ui/Spinner';
 import { AuthHeader, CodeInput, PasswordInput } from '@/components/auth/AuthParts';
-import { AuthSplit } from '@/components/auth/AuthSplit';
+import { AsideTitle, AuthAside, AuthSplit } from '@/components/auth/AuthSplit';
+import { UnlockScene } from '@/components/illustrations/AuthScenes';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { usePwnedCheck } from '@/components/auth/usePwnedCheck';
 
@@ -58,7 +59,13 @@ function ResetPassword() {
 
   if (done) {
     return (
-      <AuthSplit>
+      <AuthSplit
+        aside={
+          <AuthAside scene={<UnlockScene />}>
+            <AsideTitle>You&apos;re back in.</AsideTitle>
+          </AuthAside>
+        }
+      >
         <AuthHeader title="Password changed">
           You can sign in with your new password now.
         </AuthHeader>
@@ -70,7 +77,17 @@ function ResetPassword() {
   }
 
   return (
-    <AuthSplit>
+    <AuthSplit
+      aside={
+        <AuthAside scene={<UnlockScene />}>
+          <AsideTitle>Pick one you don&apos;t use anywhere else.</AsideTitle>
+          <p className="mt-2">
+            A short sentence you&apos;ll remember beats a jumble of symbols. We check new passwords
+            against known data breaches, without the password itself ever leaving your browser.
+          </p>
+        </AuthAside>
+      }
+    >
       <AuthHeader eyebrow="Step 2 of 2" title="Choose a new password">
         Enter the code from the email, then your new password.
       </AuthHeader>

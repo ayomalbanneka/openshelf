@@ -8,7 +8,8 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Spinner } from '@/components/ui/Spinner';
 import { AuthHeader, PasswordInput } from '@/components/auth/AuthParts';
-import { AuthSplit } from '@/components/auth/AuthSplit';
+import { AsideTitle, AuthAside, AuthSplit } from '@/components/auth/AuthSplit';
+import { StaffScene } from '@/components/illustrations/AuthScenes';
 import { PasswordStrength } from '@/components/auth/PasswordStrength';
 import { usePwnedCheck } from '@/components/auth/usePwnedCheck';
 
@@ -78,7 +79,17 @@ function AcceptInvite() {
   };
 
   return (
-    <AuthSplit>
+    <AuthSplit
+      aside={
+        <AuthAside scene={<StaffScene />}>
+          <AsideTitle>How staff sign in</AsideTitle>
+          <p className="mt-2">
+            Every time: your email and this password, then a six-digit code we email you. Use a
+            password you don&apos;t use anywhere else.
+          </p>
+        </AuthAside>
+      }
+    >
       <AuthHeader eyebrow="Staff invite" title="Set up your staff account">
         You&apos;ve been invited to help run OpenShelf. Choose your name and a password.
       </AuthHeader>

@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Spinner } from '@/components/ui/Spinner';
 import { AuthHeader, CodeInput } from '@/components/auth/AuthParts';
-import { AuthSplit } from '@/components/auth/AuthSplit';
+import { AsideTitle, AuthAside, AuthSplit } from '@/components/auth/AuthSplit';
+import { MailScene } from '@/components/illustrations/AuthScenes';
 
 const RESEND_WAIT = 30; // seconds before "Send another" comes back
 
@@ -74,7 +75,18 @@ function VerifyEmail() {
   };
 
   return (
-    <AuthSplit>
+    <AuthSplit
+      aside={
+        <AuthAside scene={<MailScene />}>
+          <AsideTitle>Why we ask</AsideTitle>
+          <p className="mt-2">
+            A confirmed address is how you get back in if you forget your password, and it lets you
+            comment, review and upload. Reading works either way.
+          </p>
+          <p className="mt-3">The code expires after 30 minutes. Asking again sends a new one.</p>
+        </AuthAside>
+      }
+    >
       {from === 'upload' && (
         <Alert tone="info" className="mb-6">
           Confirm your email first, then you can upload.

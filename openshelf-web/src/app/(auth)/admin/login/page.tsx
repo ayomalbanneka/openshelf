@@ -10,24 +10,45 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Spinner } from '@/components/ui/Spinner';
 import { AuthHeader, CodeInput, PasswordInput } from '@/components/auth/AuthParts';
-import { AuthSplit } from '@/components/auth/AuthSplit';
+import { AsideTitle, AuthAside, AuthSplit } from '@/components/auth/AuthSplit';
+import { StaffScene } from '@/components/illustrations/AuthScenes';
 
-function StaffNote() {
+function StaffNote({ step }: { step: 'credentials' | 'code' }) {
   return (
-    <div className="max-w-[32ch] text-sm">
-      <p className="font-display text-xl font-semibold text-ink">Two steps, every time.</p>
-      <p className="mt-2">
-        Your password, then a six-digit code we email you. Staff accounts can publish, remove and
-        ban, so a password alone isn&apos;t enough.
-      </p>
+    <AuthAside scene={<StaffScene />}>
+      <AsideTitle>Two steps, every time.</AsideTitle>
+      <ol className="mt-4 flex flex-col gap-3">
+        <li className="flex gap-3">
+          <span
+            className={
+              step === 'credentials'
+                ? 'font-mono text-xs font-semibold text-ink tabular'
+                : 'font-mono text-xs text-success tabular'
+            }
+          >
+            01
+          </span>
+          <span>
+            Your staff email and password.
+            {step === 'code' && <span className="sr-only"> Done.</span>}
+          </span>
+        </li>
+        <li className="flex gap-3">
+          <span className="font-mono text-xs text-ink tabular">02</span>A six-digit code we email
+          you. It expires after 30 minutes.
+        </li>
+      </ol>
       <p className="mt-4">
+        Staff accounts can publish, remove and ban, so a password alone isn&apos;t enough.
+      </p>
+      <p className="mt-4 border-t border-rule pt-4">
         Readers and contributors sign in{' '}
         <Link href="/login" className="prose-link font-semibold text-ink">
           here instead
         </Link>
         .
       </p>
-    </div>
+    </AuthAside>
   );
 }
 
@@ -85,7 +106,7 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <AuthSplit aside={<StaffNote />}>
+    <AuthSplit aside={<StaffNote step={step} />}>
       {step === 'credentials' ? (
         <>
           <AuthHeader eyebrow="Staff · step 1 of 2" title="Staff sign-in">

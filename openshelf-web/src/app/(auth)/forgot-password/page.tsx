@@ -8,7 +8,8 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Spinner } from '@/components/ui/Spinner';
 import { AuthHeader } from '@/components/auth/AuthParts';
-import { AuthSplit } from '@/components/auth/AuthSplit';
+import { AsideTitle, AuthAside, AuthSplit } from '@/components/auth/AuthSplit';
+import { MailScene } from '@/components/illustrations/AuthScenes';
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -40,7 +41,19 @@ export default function ForgotPasswordPage() {
 
   if (sentTo) {
     return (
-      <AuthSplit>
+      <AuthSplit
+        aside={
+          <AuthAside scene={<MailScene />}>
+            <AsideTitle>Nothing yet?</AsideTitle>
+            <p className="mt-2">
+              Emails can take a minute or two. Look in spam and, on Gmail, the Promotions tab.
+            </p>
+            <p className="mt-3">
+              Asking again sends a new code and the old one stops working, so use the newest email.
+            </p>
+          </AuthAside>
+        }
+      >
         <AuthHeader eyebrow="Step 2 of 2" title="Check your inbox">
           If <strong className="text-ink">{sentTo}</strong> has an account, we&apos;ve sent it a
           six-digit code. It can take a minute; check spam too.
@@ -63,7 +76,23 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <AuthSplit>
+    <AuthSplit
+      aside={
+        <AuthAside scene={<MailScene />}>
+          <AsideTitle>It happens. Two quick steps.</AsideTitle>
+          <ol className="mt-4 flex flex-col gap-3">
+            <li className="flex gap-3">
+              <span className="font-mono text-xs text-ink tabular">01</span>
+              We email you a six-digit code. It works once and expires after 30 minutes.
+            </li>
+            <li className="flex gap-3">
+              <span className="font-mono text-xs text-ink tabular">02</span>
+              You enter it with a new password, and you&apos;re back in.
+            </li>
+          </ol>
+        </AuthAside>
+      }
+    >
       <AuthHeader eyebrow="Step 1 of 2" title="Reset your password">
         Enter the email you signed up with and we&apos;ll send you a code.
       </AuthHeader>
