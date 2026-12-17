@@ -1,6 +1,6 @@
 'use client';
 import { useRouter } from 'next/navigation';
-import { LANGUAGES } from '@/lib/resource-meta';
+import { LanguageOptions } from '@/components/taxonomy/LanguageOptions';
 import { browseHref, type BrowseParams } from '@/lib/browse-params';
 
 export function LanguageSelect({ params }: { params: BrowseParams }) {
@@ -21,11 +21,7 @@ export function LanguageSelect({ params }: { params: BrowseParams }) {
         className="h-11 pointer-fine:h-9 rounded-control border border-field bg-surface px-2 text-sm font-semibold"
       >
         <option value="">Any language</option>
-        {LANGUAGES.map((l) => (
-          <option key={l.value} value={l.value}>
-            {l.label}
-          </option>
-        ))}
+        <LanguageOptions />
       </select>
     </div>
   );

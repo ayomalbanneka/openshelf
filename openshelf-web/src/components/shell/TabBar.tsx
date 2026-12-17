@@ -2,6 +2,7 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { PRIMARY_NAV, YOU_ICON, isCurrent } from './nav';
 import { YouSheet } from './YouSheet';
@@ -11,6 +12,7 @@ const ITEM =
 
 /** Fixed bottom tab bar on phones (under 640 px). */
 export function TabBar() {
+  const t = useTranslations('nav');
   const pathname = usePathname();
   const [youOpen, setYouOpen] = useState(false);
   const youActive = ['/user', '/settings', '/upload', '/support', '/dashboard'].some((p) =>
@@ -20,7 +22,7 @@ export function TabBar() {
   return (
     <>
       <nav
-        aria-label="Main"
+        aria-label={t('main')}
         className="sm:hidden fixed inset-x-0 bottom-0 z-40 border-t border-rule bg-paper pb-[env(safe-area-inset-bottom)]"
       >
         <ul className="flex h-14">
@@ -28,7 +30,7 @@ export function TabBar() {
             const current = isCurrent(pathname, item);
             const Icon = item.icon;
             return (
-              <li key={item.href} className="flex flex-1">
+              <li key={item.href} className="flex min-w-0 flex-1">
                 <Link
                   href={item.href}
                   aria-current={current ? 'page' : undefined}
@@ -42,12 +44,12 @@ export function TabBar() {
                     strokeWidth={current ? 2.25 : 1.75}
                     aria-hidden
                   />
-                  <span>{item.label}</span>
+                  <span className="max-w-full truncate px-0.5">{t(`tabs.${item.label}`)}</span>
                 </Link>
               </li>
             );
           })}
-          <li className="flex flex-1">
+          <li className="flex min-w-0 flex-1">
             <button
               type="button"
               aria-haspopup="dialog"
@@ -63,7 +65,7 @@ export function TabBar() {
                 strokeWidth={youActive ? 2.25 : 1.75}
                 aria-hidden
               />
-              <span>You</span>
+              <span className="max-w-full truncate px-0.5">{t('tabs.you')}</span>
             </button>
           </li>
         </ul>

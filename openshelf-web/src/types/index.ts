@@ -1,3 +1,5 @@
+import type { EducationLevel } from '@/lib/taxonomy';
+
 export type ResourceType = 'BOOK' | 'COURSE' | 'EXAM_PAPER' | 'DOCUMENT' | 'AUDIO';
 
 export type Role = 'ADMIN' | 'MODERATOR' | 'USER';
@@ -50,7 +52,22 @@ export interface Resource {
   viewCount: number;
   downloadCount: number;
   uploadedBy: Pick<User, 'id' | 'name'>;
-  category: Pick<Category, 'id' | 'name' | 'slug'>;
+  category: Pick<Category, 'id' | 'name' | 'slug'> & {
+    translations?: Partial<Record<'si' | 'ta', string>> | null;
+    parent?:
+      | (Pick<Category, 'id' | 'name' | 'slug'> & {
+          translations?: Partial<Record<'si' | 'ta', string>> | null;
+        })
+      | null;
+  };
+  level?: EducationLevel | null;
+  curriculum?: {
+    id: string;
+    slug: string;
+    name: string;
+    shortName: string;
+    translations?: Partial<Record<'si' | 'ta', string>> | null;
+  } | null;
   tags: { tag: Tag }[];
   _count?: { reviews: number; bookmarks: number };
   createdAt: string;

@@ -12,15 +12,15 @@ import { cn } from '@/lib/utils';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Field, Fieldset, Input, Select, Textarea } from '@/components/ui/Field';
+import { LanguageOptions } from '@/components/taxonomy/LanguageOptions';
+import { LevelOptions } from '@/components/taxonomy/LevelOptions';
+import { CurriculumOptions } from '@/components/taxonomy/CurriculumOptions';
+import { SubjectOptions } from '@/components/taxonomy/SubjectOptions';
+import { languageName } from '@/lib/languages';
+import { categoryTrail, levelName, type Taxonomy } from '@/lib/taxonomy';
 
 /* ── Data ───────────────────────────────────────────────────────────── */
 
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-  children: { id: string; name: string; slug: string }[];
-}
 interface Tag {
   id: string;
   name: string;
@@ -68,17 +68,6 @@ const TYPES: { value: ResourceType; hint: string; accept: string; formats: strin
   },
 ];
 
-const LANGUAGES = [
-  { value: 'en', label: 'English' },
-  { value: 'si', label: 'Sinhala' },
-  { value: 'ta', label: 'Tamil' },
-  { value: 'fr', label: 'French' },
-  { value: 'de', label: 'German' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'zh', label: 'Chinese' },
-  { value: 'ar', label: 'Arabic' },
-];
-
 const EXAM_TYPES = [
   { value: 'PAST_PAPER', label: 'Past paper' },
   { value: 'MODEL_PAPER', label: 'Model paper' },
@@ -103,7 +92,9 @@ const schema = z
   .object({
     type: z.enum(['BOOK', 'COURSE', 'EXAM_PAPER', 'DOCUMENT', 'AUDIO']),
     title: z.string().trim().min(2, 'Add a title of at least 2 characters.'),
-    categoryId: z.string().min(1, 'Choose a category.'),
+    categoryId: z.string().min(1, 'Choose a subject.'),
+    level: z.string().optional(),
+    curriculumId: z.string().optional(),
     language: z.string().min(1),
     description: z.string().optional(),
     author: z.string().optional(),
@@ -140,6 +131,8 @@ const DEFAULTS: Values = {
   type: 'BOOK',
   title: '',
   categoryId: '',
+  level: '',
+  curriculumId: '',
   language: 'en',
   examType: 'PAST_PAPER',
 };
@@ -611,7 +604,7 @@ function TagPicker({
 
 /* ── Form ───────────────────────────────────────────────────────────── */
 
-export function UploadForm({ categories, tags }: { categories: Category[]; tags: Tag[] }) {
+export function UploadForm({ taxonomy, tags }: { taxonomy: Taxonomy; tags: Tag[] }) {
   const [draft] = useState(readDraft);
   const [showDraftNote, setShowDraftNote] = useState(Boolean(draft));
   const [step, setStep] = useState<Step>(0);
@@ -623,6 +616,7 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
   const [availableTags, setAvailableTags] = useState(tags);
   const [progress, setProgress] = useState<number | null>(null);
   const [submitError, setSubmitError] = useState('');
+  const [subjectQuery, setSubjectQuery] = useState('');
   const [done, setDone] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
@@ -707,6 +701,8 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
       'type',
       'title',
       'categoryId',
+      'level',
+      'curriculumId',
       'language',
       'description',
       ...extras,
@@ -746,13 +742,10 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
     }
   };
 
-  const categoryId = values.categoryId;
-  let category = '';
-  for (const c of categories) {
-    if (c.id === categoryId) category = c.name;
-    const child = c.children?.find((x) => x.id === categoryId);
-    if (child) category = `${c.name} › ${child.name}`;
-  }
+  const { categories, curricula } = taxonomy;
+  const curriculum = curricula.find((c) => c.id === values.curriculumId);
+  const subjectTrail = categoryTrail(categories, { id: values.categoryId });
+  const subjectName = subjectTrail.at(-1) ?? '';
 
   if (done) {
     return (
@@ -882,28 +875,82 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
             <Input {...register('title')} autoComplete="off" />
           </Field>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Category" id="categoryId" error={errors.categoryId?.message}>
-              <Select {...register('categoryId')}>
-                <option value="">Choose one</option>
-                {categories.map((c) => (
-                  <optgroup key={c.id} label={c.name}>
-                    <option value={c.id}>{c.name} (general)</option>
-                    {c.children?.map((ch) => (
-                      <option key={ch.id} value={ch.id}>
-                        {ch.name}
-                      </option>
-                    ))}
-                  </optgroup>
-                ))}
+            <Field label="Level" id="level" optional hint="Who it's for: O/L, A/L, a degree…">
+              <Select
+                {...register('level', {
+                  // Drop a curriculum that isn't offered at the new level.
+                  onChange: (e) => {
+                    const c = curricula.find((x) => x.id === getValues('curriculumId'));
+                    if (e.target.value && c && !c.levels.includes(e.target.value))
+                      setValue('curriculumId', '');
+                  },
+                })}
+              >
+                <option value="">Not specific to a level</option>
+                <LevelOptions />
               </Select>
             </Field>
+            <Field
+              label="Curriculum or exam"
+              id="curriculumId"
+              optional
+              hint="Its subjects are listed first below."
+            >
+              {/* Controlled, so the choice survives the option list changing under it. */}
+              <Select {...register('curriculumId')} value={values.curriculumId ?? ''}>
+                <option value="">None in particular</option>
+                <CurriculumOptions
+                  curricula={curricula}
+                  level={values.level || undefined}
+                  valueKey="id"
+                />
+              </Select>
+            </Field>
+          </div>
+          <div className="flex flex-col gap-2">
+            <Field
+              label="Subject"
+              id="categoryId"
+              error={errors.categoryId?.message}
+              hint={subjectTrail.length > 1 ? subjectTrail.join(' › ') : undefined}
+            >
+              <Select
+                {...register('categoryId', {
+                  // An exam paper's subject starts as the one picked here.
+                  onChange: (e) => {
+                    if (type !== 'EXAM_PAPER' || getValues('examSubject')) return;
+                    const picked = categories.find((c) => c.id === e.target.value);
+                    if (picked) setValue('examSubject', picked.name);
+                  },
+                })}
+                value={values.categoryId ?? ''}
+              >
+                <option value="">Choose one</option>
+                <SubjectOptions
+                  categories={categories}
+                  valueKey="id"
+                  query={subjectQuery}
+                  curriculum={curriculum}
+                  keep={values.categoryId}
+                />
+              </Select>
+            </Field>
+            <label className="flex flex-col gap-1.5 text-sm text-ink-2">
+              Narrow the subject list
+              <Input
+                type="search"
+                value={subjectQuery}
+                onChange={(e) => setSubjectQuery(e.target.value)}
+                placeholder="Try combined maths, accounting or nursing"
+                autoComplete="off"
+                enterKeyHint="search"
+              />
+            </label>
+          </div>
+          <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Language" id="language">
               <Select {...register('language')}>
-                {LANGUAGES.map((l) => (
-                  <option key={l.value} value={l.value}>
-                    {l.label}
-                  </option>
-                ))}
+                <LanguageOptions />
               </Select>
             </Field>
           </div>
@@ -944,7 +991,7 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
                 label="Grade or level"
                 id="examGrade"
                 optional
-                hint="For example A/L or Grade 11"
+                hint="For example Grade 11, Year 2 or Semester 1"
               >
                 <Input {...register('examGrade')} autoComplete="off" />
               </Field>
@@ -1034,12 +1081,17 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
             },
             { label: 'Type', value: typeMeta(type).label, edit: 0 as Step },
             { label: 'Title', value: title, edit: 1 as Step },
-            { label: 'Category', value: category, edit: 1 as Step },
-            {
-              label: 'Language',
-              value: LANGUAGES.find((l) => l.value === values.language)?.label,
-              edit: 1 as Step,
-            },
+            { label: 'Subject', value: subjectTrail.join(' › ') || subjectName, edit: 1 as Step },
+            ...(values.level || curriculum
+              ? [
+                  {
+                    label: 'Level',
+                    value: [levelName(values.level), curriculum?.name].filter(Boolean).join(' · '),
+                    edit: 1 as Step,
+                  },
+                ]
+              : []),
+            { label: 'Language', value: languageName(values.language), edit: 1 as Step },
             ...(type === 'EXAM_PAPER'
               ? [
                   {

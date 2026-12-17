@@ -1,5 +1,6 @@
 'use client';
 import { useState } from 'react';
+import { useTranslations } from 'next-intl';
 import Link from 'next/link';
 import { Pause, Play } from 'lucide-react';
 import { Cover } from '@/components/catalog/Cover';
@@ -70,6 +71,7 @@ export function CoverMarquee({
   title: string;
   headingId: string;
 }) {
+  const t = useTranslations('landing');
   const [paused, setPaused] = useState(false);
   if (items.length < 4) return null;
   const half = Math.ceil(items.length / 2);
@@ -79,8 +81,8 @@ export function CoverMarquee({
 
   return (
     <div className="marquee-wrap" data-paused={paused || undefined}>
-      <Container className="mb-6 flex items-end justify-between gap-4">
-        <div className="max-w-[40rem]">
+      <Container className="mb-6 flex flex-wrap items-end justify-between gap-4">
+        <div className="min-w-0 max-w-[40rem]">
           <p className="mb-2 font-mono text-xs uppercase tracking-[0.08em] text-ink-2">{eyebrow}</p>
           <h2
             id={headingId}
@@ -92,6 +94,7 @@ export function CoverMarquee({
         <button
           type="button"
           onClick={() => setPaused((p) => !p)}
+          aria-label={paused ? t('playFull') : t('pauseFull')}
           className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-control border border-field bg-surface px-3 text-sm font-semibold hover:border-ink"
         >
           {paused ? (
@@ -99,8 +102,7 @@ export function CoverMarquee({
           ) : (
             <Pause className="size-4" aria-hidden />
           )}
-          {paused ? 'Play' : 'Pause'}
-          <span className="sr-only"> the moving covers</span>
+          {paused ? t('play') : t('pause')}
         </button>
       </Container>
       <div className="flex flex-col gap-2 [mask-image:linear-gradient(to_right,transparent,black_6%,black_94%,transparent)]">

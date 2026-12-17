@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { useTranslations } from 'next-intl';
 import { cn } from '@/lib/utils';
 import { RESOURCE_TYPES, TYPE_META } from '@/lib/resource-meta';
 import { browseHref, type BrowseParams } from '@/lib/browse-params';
@@ -8,21 +9,22 @@ import { browseHref, type BrowseParams } from '@/lib/browse-params';
  * filter in the URL, so it can be shared and Back returns to it.
  */
 export function TypeTabs({ params, base = '/browse' }: { params: BrowseParams; base?: string }) {
+  const t = useTranslations();
   const tabs = [
-    { value: '', label: 'All' },
-    ...RESOURCE_TYPES.map((t) => ({ value: t, label: TYPE_META[t].plural })),
+    { value: '', label: t('browse.all') },
+    ...RESOURCE_TYPES.map((type) => ({ value: type, label: t(`types.${type}.plural`) })),
   ];
   const current = params.type ?? '';
   return (
-    <nav aria-label="Resource type" className="-mx-4 sm:mx-0">
+    <nav aria-label={t('browse.resourceType')} className="-mx-4 sm:mx-0">
       <ul className="no-scrollbar flex gap-1 overflow-x-auto scroll-px-4 px-4 sm:px-0">
-        {tabs.map((t) => {
-          const active = current === t.value;
-          const Icon = t.value ? TYPE_META[t.value as keyof typeof TYPE_META].icon : null;
+        {tabs.map((tab) => {
+          const active = current === tab.value;
+          const Icon = tab.value ? TYPE_META[tab.value as keyof typeof TYPE_META].icon : null;
           return (
-            <li key={t.value || 'all'} className="shrink-0">
+            <li key={tab.value || 'all'} className="shrink-0">
               <Link
-                href={browseHref(params, { type: t.value || undefined }, base)}
+                href={browseHref(params, { type: tab.value || undefined }, base)}
                 aria-current={active ? 'page' : undefined}
                 scroll={false}
                 className={cn(
@@ -33,7 +35,7 @@ export function TypeTabs({ params, base = '/browse' }: { params: BrowseParams; b
                 )}
               >
                 {Icon && <Icon className="size-4" aria-hidden />}
-                {t.label}
+                {tab.label}
               </Link>
             </li>
           );

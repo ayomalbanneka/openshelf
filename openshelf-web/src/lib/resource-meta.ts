@@ -7,6 +7,9 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import type { ResourceType } from '@/types';
+import { languageName } from './languages';
+
+export { languageName };
 
 interface TypeMeta {
   label: string;
@@ -81,22 +84,6 @@ export function typeMeta(type: string): TypeMeta {
   return TYPE_META[type as ResourceType] ?? TYPE_META.DOCUMENT;
 }
 
-export const LANGUAGES: { value: string; label: string }[] = [
-  { value: 'en', label: 'English' },
-  { value: 'si', label: 'Sinhala' },
-  { value: 'ta', label: 'Tamil' },
-  { value: 'fr', label: 'French' },
-  { value: 'de', label: 'German' },
-  { value: 'es', label: 'Spanish' },
-  { value: 'zh', label: 'Chinese' },
-  { value: 'ar', label: 'Arabic' },
-];
-
-export function languageName(code?: string) {
-  if (!code) return '';
-  return LANGUAGES.find((l) => l.value === code)?.label ?? code.toUpperCase();
-}
-
 export function formatBytes(bytes?: number | null) {
   if (!bytes) return '';
   if (bytes < 1024) return `${bytes} B`;
@@ -119,6 +106,7 @@ interface CatalogSource {
   duration?: number | null;
   fileSize?: number | null;
   examPaper?: { year?: number; grade?: string | null } | null;
+  curriculum?: { name: string; shortName: string } | null;
 }
 
 /** The parts of the catalogue line: BOOK · EN · 2019 · 312 pp · 4.2 MB */
@@ -126,7 +114,8 @@ export function catalogParts(r: CatalogSource, { size = true }: { size?: boolean
   const meta = typeMeta(r.type);
   const parts: { text: string; label: string }[] = [{ text: meta.code, label: meta.label }];
   if (r.language) parts.push({ text: r.language.toUpperCase(), label: languageName(r.language) });
-  if (r.examPaper?.grade)
+  if (r.curriculum) parts.push({ text: r.curriculum.shortName, label: r.curriculum.name });
+  else if (r.examPaper?.grade)
     parts.push({ text: r.examPaper.grade, label: `Grade ${r.examPaper.grade}` });
   const year = r.examPaper?.year ?? r.publicationYear;
   if (year) parts.push({ text: String(year), label: String(year) });

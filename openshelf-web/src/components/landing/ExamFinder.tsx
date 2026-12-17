@@ -1,6 +1,7 @@
 import { Search } from 'lucide-react';
 import { examYears } from '@/lib/browse-params';
 import { buttonClasses } from '@/components/ui/Button';
+import { useTranslations } from 'next-intl';
 
 const FIELD = 'h-12 w-full rounded-control border border-field bg-surface px-3 text-base text-ink';
 
@@ -9,6 +10,7 @@ const FIELD = 'h-12 w-full rounded-control border border-field bg-surface px-3 t
  * works before any JavaScript has loaded.
  */
 export function ExamFinder() {
+  const t = useTranslations('landing');
   return (
     <form
       action="/browse"
@@ -18,23 +20,23 @@ export function ExamFinder() {
       <input type="hidden" name="type" value="EXAM_PAPER" />
       <div className="flex flex-col gap-1.5">
         <label htmlFor="finder-subject" className="text-sm font-semibold">
-          Subject
+          {t('finderSubject')}
         </label>
         <input
           id="finder-subject"
           name="subject"
           type="text"
           autoComplete="off"
-          placeholder="e.g. Combined Mathematics"
+          placeholder={t('finderPlaceholder')}
           className={FIELD}
         />
       </div>
       <div className="flex flex-col gap-1.5">
         <label htmlFor="finder-year" className="text-sm font-semibold">
-          Year
+          {t('finderYear')}
         </label>
         <select id="finder-year" name="year" defaultValue="" className={FIELD}>
-          <option value="">Any year</option>
+          <option value="">{t('finderAnyYear')}</option>
           {examYears().map((y) => (
             <option key={y} value={y}>
               {y}
@@ -44,7 +46,7 @@ export function ExamFinder() {
       </div>
       <button type="submit" className={buttonClasses({ className: 'min-h-12 text-base' })}>
         <Search className="size-5" aria-hidden />
-        Find papers
+        {t('finderSubmit')}
       </button>
     </form>
   );

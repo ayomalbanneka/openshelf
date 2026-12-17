@@ -19,12 +19,18 @@ export function isAudio(r: Pick<Resource, 'mimeType' | 'type'>) {
   return r.type === 'AUDIO' || Boolean(r.mimeType?.startsWith('audio/'));
 }
 
-/** The one primary action, named for the type: Read, Listen, Start course, Open paper. */
-export function primaryAction(r: Resource): PrimaryAction {
-  const meta = typeMeta(r.type);
+/**
+ * The one primary action, named for the type: Read, Listen, Start course, Open paper.
+ * Pass the translated verb and "Download" to show them in the interface language.
+ */
+export function primaryAction(
+  r: Resource,
+  labels: { action?: string; download?: string } = {}
+): PrimaryAction {
+  const action = labels.action ?? typeMeta(r.type).action;
   if (r.type === 'COURSE' && r.lessons && r.lessons.length > 0)
-    return { kind: 'lessons', label: meta.action };
-  if (isAudio(r)) return { kind: 'audio', label: meta.action };
-  if (isPdf(r)) return { kind: 'reader', label: meta.action };
-  return { kind: 'download', label: 'Download', href: r.fileUrl };
+    return { kind: 'lessons', label: action };
+  if (isAudio(r)) return { kind: 'audio', label: action };
+  if (isPdf(r)) return { kind: 'reader', label: action };
+  return { kind: 'download', label: labels.download ?? 'Download', href: r.fileUrl };
 }

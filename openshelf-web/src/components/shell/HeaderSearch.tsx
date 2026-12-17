@@ -3,6 +3,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { Search } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslations } from 'next-intl';
 
 export interface HeaderSearchHandle {
   focus: () => void;
@@ -26,17 +27,10 @@ interface Props {
  * JavaScript loads; once hydrated it navigates client-side.
  */
 export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function HeaderSearch(
-  {
-    className,
-    id = 'site-search',
-    landmarkLabel = 'Site',
-    autoFocus,
-    showShortcut,
-    onSubmitted,
-    onEscape,
-  },
+  { className, id = 'site-search', landmarkLabel, autoFocus, showShortcut, onSubmitted, onEscape },
   ref
 ) {
+  const t = useTranslations('nav');
   const router = useRouter();
   const params = useSearchParams();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -70,7 +64,7 @@ export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function Heade
   return (
     <form
       role="search"
-      aria-label={landmarkLabel}
+      aria-label={landmarkLabel ?? t('siteSearch')}
       action="/search"
       onSubmit={(e) => {
         e.preventDefault();
@@ -87,7 +81,7 @@ export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function Heade
     >
       <Search className="size-4 shrink-0 text-ink-2" aria-hidden />
       <label className="sr-only" htmlFor={id}>
-        Search the library
+        {t('searchLabel')}
       </label>
       <input
         ref={inputRef}
@@ -105,7 +99,7 @@ export const HeaderSearch = forwardRef<HeaderSearchHandle, Props>(function Heade
             onEscape?.();
           }
         }}
-        placeholder="Search titles, authors, subjects"
+        placeholder={t('searchPlaceholder')}
         className="min-w-0 flex-1 bg-transparent text-sm text-ink placeholder:text-ink-2 outline-none focus-visible:shadow-none focus-visible:outline-none [&::-webkit-search-cancel-button]:hidden"
       />
       {showShortcut && !value && (

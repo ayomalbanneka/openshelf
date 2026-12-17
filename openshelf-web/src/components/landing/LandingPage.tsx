@@ -1,6 +1,8 @@
 import Link from 'next/link';
 import { Suspense, type CSSProperties, type ReactNode } from 'react';
 import { ArrowRight, ScanLine, Star, Upload, Globe2 } from 'lucide-react';
+import { useTranslations } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 import { Container } from '@/components/ui/Container';
 import { ButtonLink } from '@/components/ui/Button';
 import { HeaderSearch } from '@/components/shell/HeaderSearch';
@@ -20,6 +22,7 @@ const stagger = (i: number): CSSProperties => ({ animationDelay: `${120 + i * 90
 /* ── Hero ─────────────────────────────────────────────────────── */
 
 function Hero() {
+  const t = useTranslations('landing');
   return (
     <section
       aria-labelledby="hero-heading"
@@ -28,24 +31,25 @@ function Hero() {
       <Container className="grid items-center gap-10 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <div className="min-w-0 max-w-[40rem]">
           <p className={cn(EYEBROW, 'rise-in')} style={stagger(0)}>
-            Free and open source
+            {t('eyebrow')}
           </p>
           <h1
             id="hero-heading"
-            className="rise-in font-display text-5xl font-semibold leading-[1.04] tracking-tight sm:text-6xl"
+            className="rise-in font-display text-[clamp(2.25rem,12.5vw,3rem)] font-semibold leading-[1.04] tracking-tight [overflow-wrap:break-word] sm:text-6xl"
             style={stagger(1)}
           >
-            Free books, courses and <span className="hl-sweep">past papers</span>
+            {t.rich('headline', {
+              mark: (chunks) => <span className="hl-sweep">{chunks}</span>,
+            })}
           </h1>
           <p className="rise-in mt-5 max-w-[36rem] text-lg text-ink-2" style={stagger(2)}>
-            Shared by students and teachers, readable on any phone, in English, Sinhala and Tamil.
-            You don&rsquo;t need an account to read.
+            {t('lede')}
           </p>
           <div className="rise-in" style={stagger(3)}>
             <Suspense fallback={<div className="mt-7 h-14" />}>
               <HeaderSearch
                 id="hero-search"
-                landmarkLabel="Library"
+                landmarkLabel={t('searchLabel')}
                 className="mt-7 h-14 text-base"
               />
             </Suspense>
@@ -63,6 +67,7 @@ function Hero() {
 /* ── What's on the shelves (real covers and real counts) ──────── */
 
 async function Shelves() {
+  const t = await getTranslations();
   const shelves = await recentByType(8);
   if (shelves.length === 0) return null;
   const covers = shelves.flatMap((s) => s.items);
@@ -76,8 +81,8 @@ async function Shelves() {
       <div className="reveal">
         <CoverMarquee
           items={covers}
-          eyebrow="Just added"
-          title="Fresh on the shelves"
+          eyebrow={t('landing.shelvesEyebrow')}
+          title={t('landing.shelvesTitle')}
           headingId="shelves-heading"
         />
       </div>
@@ -102,11 +107,9 @@ async function Shelves() {
                     )}
                   />
                   <span>
-                    <span className="block font-semibold">{meta.plural}</span>
+                    <span className="block font-semibold">{t(`types.${type}.plural`)}</span>
                     <span className="font-mono text-sm text-ink-2 tabular">
-                      {n > 0
-                        ? `${n.toLocaleString()} ${n === 1 ? 'title' : 'titles'}`
-                        : 'Coming soon'}
+                      {n > 0 ? t('landing.titles', { count: n }) : t('landing.comingSoon')}
                     </span>
                   </span>
                   <ArrowRight
@@ -143,36 +146,36 @@ function Feature({ title, children, art }: { title: string; children: ReactNode;
 }
 
 function Features() {
+  const t = useTranslations('landing');
   return (
     <section aria-labelledby="features-heading" className="border-t border-rule py-12 sm:py-16">
       <Container>
         <div className="reveal mb-8 max-w-[40rem]">
-          <p className={EYEBROW}>Made for studying</p>
+          <p className={EYEBROW}>{t('featuresEyebrow')}</p>
           <h2 id="features-heading" className={H2}>
-            More than a folder of PDFs
+            {t('featuresTitle')}
           </h2>
         </div>
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <Feature
-            title="Pick up where you stopped"
+            title={t('f1Title')}
             art={
               <div className="w-full max-w-[12rem] rounded-[8px] border border-rule bg-surface p-4">
                 <div className="flex justify-between font-mono text-[11px] text-ink-2">
-                  <span>Chapter 4</span>
+                  <span>{t('f1Chapter')}</span>
                   <span>p. 48</span>
                 </div>
                 <div className="mt-3 h-1.5 rounded-full bg-sunken">
                   <div className="sc-read h-full rounded-full bg-ink" />
                 </div>
-                <p className="mt-3 text-xs font-semibold">Continue reading →</p>
+                <p className="mt-3 text-xs font-semibold">{t('f1Continue')}</p>
               </div>
             }
           >
-            Sign in and every book opens at the page you left, on whichever phone or computer you
-            pick up next.
+            {t('f1Body')}
           </Feature>
           <Feature
-            title="Past papers, marked"
+            title={t('f2Title')}
             art={
               <div className="relative w-full max-w-[12rem] rounded-[8px] border border-rule bg-surface p-4">
                 <p className="font-mono text-[11px] uppercase text-type-exam">
@@ -207,11 +210,10 @@ function Features() {
               </div>
             }
           >
-            Search by subject and year. Many papers come with the mark scheme, so you can check your
-            answers straight after.
+            {t('f2Body')}
           </Feature>
           <Feature
-            title="In your language"
+            title={t('f3Title')}
             art={
               <span className="cycle font-display text-4xl font-semibold">
                 <span>English</span>
@@ -220,31 +222,31 @@ function Features() {
               </span>
             }
           >
-            Filter the whole library by English, Sinhala or Tamil, with titles in their own script.
+            {t('f3Body')}
           </Feature>
           <Feature
-            title="Study with a club"
+            title={t('f4Title')}
             art={
               <div className="flex w-full max-w-[13rem] flex-col gap-2 text-xs">
                 <p className="bubble self-start rounded-[10px] rounded-bl-[2px] bg-surface px-3 py-2 shadow-sm">
-                  Is Q7 in the scheme wrong?
+                  {t('f4Q')}
                 </p>
                 <p
                   className="bubble self-end rounded-[10px] rounded-br-[2px] bg-ink px-3 py-2 text-paper"
                   style={{ animationDelay: '0.8s' }}
                 >
-                  No, check page 6
+                  {t('f4A')}
                 </p>
                 <p
                   className="bubble self-start rounded-[10px] rounded-bl-[2px] bg-highlight px-3 py-2 text-[#1a2226]"
                   style={{ animationDelay: '1.6s' }}
                 >
-                  Got it, thanks!
+                  {t('f4T')}
                 </p>
               </div>
             }
           >
-            Make a club for your class, share a paper, and talk it through question by question.
+            {t('f4Body')}
           </Feature>
         </ul>
       </Container>
@@ -255,6 +257,7 @@ function Features() {
 /* ── Past-paper finder ────────────────────────────────────────── */
 
 function Finder() {
+  const t = useTranslations('landing');
   return (
     <section
       aria-labelledby="finder-heading"
@@ -262,13 +265,11 @@ function Finder() {
     >
       <Container>
         <div className="reveal max-w-[40rem]">
-          <p className={EYEBROW}>Exam season</p>
+          <p className={EYEBROW}>{t('finderEyebrow')}</p>
           <h2 id="finder-heading" className={H2}>
-            Find a past paper
+            {t('finderTitle')}
           </h2>
-          <p className="mt-2 mb-6 text-base text-ink-2">
-            Search by subject and year. Many papers come with the mark scheme.
-          </p>
+          <p className="mt-2 mb-6 text-base text-ink-2">{t('finderBody')}</p>
         </div>
         <div className="reveal">
           <ExamFinder />
@@ -281,24 +282,13 @@ function Finder() {
 /* ── How contributing works ───────────────────────────────────── */
 
 const STEPS = [
-  {
-    icon: Upload,
-    title: 'You upload',
-    body: 'A PDF or audio file, and what it is: book, course, past paper, document or audio.',
-  },
-  {
-    icon: ScanLine,
-    title: 'We check it',
-    body: 'Every file is scanned for malware, and a moderator reviews it before anyone can open it.',
-  },
-  {
-    icon: Globe2,
-    title: 'Everyone can read it',
-    body: 'Once approved it’s public, searchable and free, and we tell you it’s live.',
-  },
-];
+  { icon: Upload, key: 's1' },
+  { icon: ScanLine, key: 's2' },
+  { icon: Globe2, key: 's3' },
+] as const;
 
 async function OpenSource() {
+  const t = await getTranslations('landing');
   const stars = await githubStars();
   return (
     <a
@@ -306,26 +296,20 @@ async function OpenSource() {
       className="inline-flex min-h-11 items-center gap-2 rounded-control border border-field bg-surface px-4 text-sm font-semibold hover:border-ink"
     >
       <Star className="size-4" aria-hidden />
-      {stars !== null ? (
-        <>
-          <span className="font-mono tabular">{stars.toLocaleString()}</span>
-          {stars === 1 ? 'star' : 'stars'} on GitHub
-        </>
-      ) : (
-        'Source on GitHub'
-      )}
+      {stars !== null ? t('stars', { count: stars }) : t('source')}
     </a>
   );
 }
 
 function Contribute() {
+  const t = useTranslations('landing');
   return (
     <section aria-labelledby="contribute-heading" className="border-t border-rule py-12 sm:py-16">
       <Container>
         <div className="reveal mb-10 max-w-[40rem]">
-          <p className={EYEBROW}>Got notes worth sharing?</p>
+          <p className={EYEBROW}>{t('contributeEyebrow')}</p>
           <h2 id="contribute-heading" className={H2}>
-            How contributing works
+            {t('contributeTitle')}
           </h2>
         </div>
         <ol className="relative grid gap-8 lg:grid-cols-3 lg:gap-6">
@@ -338,8 +322,8 @@ function Contribute() {
             aria-hidden
             className="absolute left-12 right-12 top-[1.375rem] hidden h-px bg-rule lg:block"
           />
-          {STEPS.map(({ icon: Icon, title, body }, i) => (
-            <li key={title} className="reveal relative flex gap-4 lg:flex-col">
+          {STEPS.map(({ icon: Icon, key }, i) => (
+            <li key={key} className="reveal relative flex gap-4 lg:flex-col">
               <span className="relative z-10 flex size-11 shrink-0 items-center justify-center rounded-full border border-ink bg-paper">
                 <Icon className="size-5" aria-hidden />
               </span>
@@ -347,14 +331,14 @@ function Contribute() {
                 <p className="font-mono text-xs text-ink-2 tabular">
                   {String(i + 1).padStart(2, '0')}
                 </p>
-                <h3 className="mt-1 text-lg font-semibold">{title}</h3>
-                <p className="mt-1 max-w-[34ch] text-base text-ink-2">{body}</p>
+                <h3 className="mt-1 text-lg font-semibold">{t(`${key}Title`)}</h3>
+                <p className="mt-1 max-w-[34ch] text-base text-ink-2">{t(`${key}Body`)}</p>
               </div>
             </li>
           ))}
         </ol>
         <div className="reveal mt-10 flex flex-wrap gap-3">
-          <ButtonLink href="/upload">Upload a resource</ButtonLink>
+          <ButtonLink href="/upload">{t('uploadCta')}</ButtonLink>
           <Suspense>
             <OpenSource />
           </Suspense>
@@ -367,6 +351,7 @@ function Contribute() {
 /* ── Closing band ─────────────────────────────────────────────── */
 
 function Closing() {
+  const t = useTranslations('landing');
   return (
     <section aria-labelledby="closing-heading" className="bg-ink py-14 text-paper sm:py-20">
       <Container className="reveal flex flex-col items-start gap-6 lg:flex-row lg:items-end lg:justify-between">
@@ -375,25 +360,22 @@ function Closing() {
             id="closing-heading"
             className="font-display text-3xl font-semibold tracking-tight sm:text-5xl"
           >
-            A library is only as good as what&rsquo;s on its shelves.
+            {t('closingTitle')}
           </h2>
-          <p className="mt-4 text-lg opacity-80">
-            Everything here was shared by someone who used it. Reading stays free, with or without
-            an account.
-          </p>
+          <p className="mt-4 text-lg opacity-80">{t('closingBody')}</p>
         </div>
         <div className="flex flex-wrap gap-3">
           <Link
             href="/browse"
             className="inline-flex min-h-11 items-center rounded-control bg-highlight px-5 text-sm font-semibold text-[#1a2226] no-underline hover:brightness-95"
           >
-            Browse the library
+            {t('closingBrowse')}
           </Link>
           <Link
             href="/register"
             className="inline-flex min-h-11 items-center rounded-control border border-paper/40 px-5 text-sm font-semibold text-paper no-underline hover:border-paper"
           >
-            Create a free account
+            {t('closingJoin')}
           </Link>
         </div>
       </Container>

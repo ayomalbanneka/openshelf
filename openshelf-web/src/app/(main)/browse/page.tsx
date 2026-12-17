@@ -12,20 +12,23 @@ import {
 } from '@/components/browse/BrowseResults';
 import { TYPE_META } from '@/lib/resource-meta';
 import type { BrowseParams } from '@/lib/browse-params';
+import { EMPTY_TAXONOMY, forFilters } from '@/lib/taxonomy';
+import { getTranslations } from 'next-intl/server';
 import type { ResourceType } from '@/types';
 
 type Props = { searchParams: Promise<BrowseParams> };
 
-function heading(type?: string) {
-  if (type && type in TYPE_META) return TYPE_META[type as ResourceType].plural;
-  return 'Browse the library';
+async function heading(type?: string) {
+  const t = await getTranslations();
+  if (type && type in TYPE_META) return t(`types.${type as ResourceType}.plural`);
+  return t('browse.title');
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const { type, category, language, subject, year, page } = await searchParams;
-  const filtered = Boolean(category || language || subject || year || page);
+  const { type, category, level, curriculum, language, subject, year, page } = await searchParams;
+  const filtered = Boolean(category || level || curriculum || language || subject || year || page);
   return {
-    title: type ? `${heading(type)}` : 'Browse resources',
+    title: type ? await heading(type) : await heading(),
     description:
       'Browse free books, courses, exam papers, documents and audio shared by the OpenShelf community.',
     // Filtered combinations would be duplicate content; type pages stay indexable.
@@ -35,14 +38,19 @@ export async function generateMetadata({ searchParams }: Props): Promise<Metadat
 
 export default async function BrowsePage({ searchParams }: Props) {
   const params = await searchParams;
-  const categoriesResult = await serverApi.categories.list().catch(() => []);
-  const categories = Array.isArray(categoriesResult) ? categoriesResult : [];
-  const unfiltered = !params.type && !params.category && !params.language && !params.page;
+  const taxonomy = forFilters(await serverApi.taxonomy().catch(() => EMPTY_TAXONOMY));
+  const unfiltered =
+    !params.type &&
+    !params.category &&
+    !params.level &&
+    !params.curriculum &&
+    !params.language &&
+    !params.page;
 
   return (
     <Container className="py-6 sm:py-10">
       <h1 className="mb-5 font-display text-4xl font-semibold tracking-tight">
-        {heading(params.type)}
+        {await heading(params.type)}
       </h1>
 
       {unfiltered && <ContinueReading />}
@@ -51,14 +59,14 @@ export default async function BrowsePage({ searchParams }: Props) {
 
       <div className="mt-2 lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-10">
         <div className="lg:pt-6">
-          <FilterSidebar params={params} categories={categories} />
+          <FilterSidebar params={params} taxonomy={taxonomy} />
         </div>
         <section aria-label="Results">
           <Suspense
             key={JSON.stringify(params)}
             fallback={<BrowseResultsSkeleton view={resolveView(params.view)} />}
           >
-            <BrowseResults params={params} categories={categories} />
+            <BrowseResults params={params} taxonomy={taxonomy} />
           </Suspense>
         </section>
       </div>

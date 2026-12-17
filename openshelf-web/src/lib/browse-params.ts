@@ -2,6 +2,8 @@
 export interface BrowseParams {
   q?: string;
   type?: string;
+  level?: string;
+  curriculum?: string;
   category?: string;
   language?: string;
   subject?: string;
@@ -11,7 +13,14 @@ export interface BrowseParams {
   page?: string;
 }
 
-export const FILTER_KEYS = ['category', 'language', 'subject', 'year'] as const;
+export const FILTER_KEYS = [
+  'level',
+  'curriculum',
+  'category',
+  'language',
+  'subject',
+  'year',
+] as const;
 export type FilterKey = (typeof FILTER_KEYS)[number];
 export type Filters = Partial<Record<FilterKey, string>>;
 

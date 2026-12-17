@@ -1,4 +1,8 @@
 import type { NextConfig } from 'next';
+import createNextIntlPlugin from 'next-intl/plugin';
+
+// Interface language comes from a cookie (see src/i18n/request.ts), not the URL.
+const withNextIntl = createNextIntlPlugin('./src/i18n/request.ts');
 
 // Covers and thumbnails are served from object storage (MinIO locally, R2 or
 // S3 in production). Only that host may be optimised by next/image; an open
@@ -27,4 +31,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withNextIntl(nextConfig);

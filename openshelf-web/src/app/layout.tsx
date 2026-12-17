@@ -11,6 +11,8 @@ import { ToasterClient } from '@/components/ui/ToasterClient';
 import './globals.css';
 import 'goey-toast/styles.css';
 import { AuthBootstrap } from '@/components/auth/AuthBootstrap';
+import { NextIntlClientProvider } from 'next-intl';
+import { getLocale } from 'next-intl/server';
 
 // Interface and body text. Designed so I l 1 and O 0 stay distinct, which matters
 // for exam codes and ISBNs.
@@ -121,19 +123,22 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const locale = await getLocale();
   return (
     <html
-      lang="en"
+      lang={locale}
       suppressHydrationWarning
       className={`${ui.variable} ${display.variable} ${mono.variable} ${sinhala.variable} ${tamil.variable}`}
     >
       <body>
-        <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
-          <AuthBootstrap />
-          {children}
-          <ToasterClient />
-        </ThemeProvider>
+        <NextIntlClientProvider>
+          <ThemeProvider attribute="class" defaultTheme="system" enableSystem>
+            <AuthBootstrap />
+            {children}
+            <ToasterClient />
+          </ThemeProvider>
+        </NextIntlClientProvider>
       </body>
     </html>
   );

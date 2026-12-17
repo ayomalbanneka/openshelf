@@ -10,12 +10,8 @@ import { FILTER_KEYS, browseHref, type BrowseParams } from '@/lib/browse-params'
 import type { CatalogResource } from '@/components/catalog/types';
 import { SortSelect, ViewToggle } from './Toolbar';
 import { FilterSheetButton } from './BrowseFilters';
-
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-}
+import { categoryTrail, levelName, localName, type Locale, type Taxonomy } from '@/lib/taxonomy';
+import { getLocale, getTranslations } from 'next-intl/server';
 
 export function resolveView(view?: string): 'list' | 'grid' | 'auto' {
   return view === 'list' || view === 'grid' ? view : 'auto';
@@ -37,11 +33,13 @@ export function BrowseResultsSkeleton({ view }: { view: 'list' | 'grid' | 'auto'
 
 export async function BrowseResults({
   params,
-  categories,
+  taxonomy,
 }: {
   params: BrowseParams;
-  categories: Category[];
+  taxonomy: Taxonomy;
 }) {
+  const t = await getTranslations('browse');
+  const locale = (await getLocale()) as Locale;
   const view = resolveView(params.view);
   const page = Math.max(1, Number(params.page) || 1);
 
@@ -50,6 +48,8 @@ export async function BrowseResults({
     result = await serverApi.resources.list({
       type: params.type,
       category: params.category,
+      level: params.level,
+      curriculum: params.curriculum,
       language: params.language,
       subject: params.type === 'EXAM_PAPER' ? params.subject : undefined,
       year: params.type === 'EXAM_PAPER' ? params.year : undefined,
@@ -61,12 +61,19 @@ export async function BrowseResults({
     return (
       <EmptyState
         className="mt-6"
-        action={<ButtonLink href={browseHref(params)}>Try again</ButtonLink>}
+        action={<ButtonLink href={browseHref(params)}>{t('tryAgain')}</ButtonLink>}
       >
-        The library didn&rsquo;t respond. Check your connection and try again.
+        {t('noResponse')}
       </EmptyState>
     );
   }
+
+  // Short names ("A/L") read best in English; translated names are short already.
+  const curriculumLabel = (slug: string) => {
+    const c = taxonomy.curricula.find((x) => x.slug === slug);
+    if (!c) return slug;
+    return locale === 'en' ? c.shortName : localName(c, locale);
+  };
 
   const chips = FILTER_KEYS.filter(
     (k) => params[k] && (params.type === 'EXAM_PAPER' || (k !== 'subject' && k !== 'year'))
@@ -76,10 +83,14 @@ export async function BrowseResults({
       k === 'language'
         ? languageName(v)
         : k === 'category'
-          ? (categories.find((c) => c.slug === v)?.name ?? v)
-          : k === 'year'
-            ? v
-            : `“${v}”`;
+          ? (categoryTrail(taxonomy.categories, { slug: v }, locale).at(-1) ?? v)
+          : k === 'level'
+            ? levelName(v, locale) || v
+            : k === 'curriculum'
+              ? curriculumLabel(v)
+              : k === 'year'
+                ? v
+                : `“${v}”`;
     return { key: k, label };
   });
 
@@ -87,15 +98,15 @@ export async function BrowseResults({
     <div className="mt-4">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-rule pb-3">
         <p className="mr-auto font-mono text-sm text-ink-2 tabular" aria-live="polite">
-          {result.meta.total.toLocaleString()} {result.meta.total === 1 ? 'resource' : 'resources'}
+          {t('count', { count: result.meta.total })}
         </p>
-        <FilterSheetButton params={params} categories={categories} />
+        <FilterSheetButton params={params} taxonomy={taxonomy} />
         <SortSelect params={params} />
         <ViewToggle params={params} view={view} />
       </div>
 
       {chips.length > 0 && (
-        <ul aria-label="Active filters" className="mt-3 flex flex-wrap gap-2">
+        <ul aria-label={t('activeFilters')} className="mt-3 flex flex-wrap gap-2">
           {chips.map((c) => (
             <li key={c.key}>
               <Link
@@ -105,7 +116,7 @@ export async function BrowseResults({
               >
                 {c.label}
                 <X className="size-4" aria-hidden />
-                <span className="sr-only">, remove filter</span>
+                <span className="sr-only">, {t('removeFilter')}</span>
               </Link>
             </li>
           ))}
@@ -122,12 +133,12 @@ export async function BrowseResults({
                   href={browseHref({ type: params.type, view: params.view })}
                   variant="secondary"
                 >
-                  Clear filters
+                  {t('clearFilters')}
                 </ButtonLink>
               ) : undefined
             }
           >
-            Nothing here matches. Try a different subject area or language.
+            {t('nothingMatches')}
           </EmptyState>
         ) : (
           <Results items={result.data} view={view} />

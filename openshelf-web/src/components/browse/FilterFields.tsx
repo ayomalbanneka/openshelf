@@ -1,12 +1,11 @@
 'use client';
-import { LANGUAGES } from '@/lib/resource-meta';
+import { useTranslations } from 'next-intl';
 import { examYears, type Filters } from '@/lib/browse-params';
-
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-}
+import type { Taxonomy } from '@/lib/taxonomy';
+import { LanguageOptions } from '@/components/taxonomy/LanguageOptions';
+import { LevelOptions } from '@/components/taxonomy/LevelOptions';
+import { CurriculumOptions } from '@/components/taxonomy/CurriculumOptions';
+import { SubjectOptions } from '@/components/taxonomy/SubjectOptions';
 
 const SELECT =
   'h-11 pointer-fine:h-10 w-full rounded-control border border-field bg-surface px-3 text-base sm:text-sm text-ink';
@@ -15,47 +14,113 @@ const SELECT =
 export function FilterFields({
   values,
   onChange,
-  categories,
+  taxonomy,
   showExam,
   idPrefix,
 }: {
   values: Filters;
-  onChange: (key: keyof Filters, value: string) => void;
-  categories: Category[];
+  /** Called with only the keys that changed. */
+  onChange: (changes: Filters) => void;
+  taxonomy: Taxonomy;
   showExam: boolean;
   idPrefix: string;
 }) {
+  const t = useTranslations('browse');
   const id = (k: string) => `${idPrefix}-${k}`;
+  const set = (k: keyof Filters) => (e: { target: { value: string } }) =>
+    onChange({ [k]: e.target.value });
+
+  // A new level drops a curriculum that isn't offered at it (A/L with a GCSE filter finds nothing).
+  const setLevel = (e: { target: { value: string } }) => {
+    const level = e.target.value;
+    const curriculum = taxonomy.curricula.find((c) => c.slug === values.curriculum);
+    const keep = !level || !curriculum || curriculum.levels.includes(level as never);
+    onChange(keep ? { level } : { level, curriculum: '' });
+  };
+
   return (
     <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-1.5">
+        <label htmlFor={id('level')} className="text-sm font-semibold">
+          {t('level')}
+        </label>
+        <select id={id('level')} value={values.level ?? ''} onChange={setLevel} className={SELECT}>
+          <option value="">{t('anyLevel')}</option>
+          <LevelOptions />
+        </select>
+      </div>
+
+      {taxonomy.curricula.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={id('curriculum')} className="text-sm font-semibold">
+            {t('curriculum')}
+          </label>
+          <select
+            id={id('curriculum')}
+            value={values.curriculum ?? ''}
+            onChange={set('curriculum')}
+            className={SELECT}
+          >
+            <option value="">{t('anyCurriculum')}</option>
+            <CurriculumOptions
+              curricula={taxonomy.curricula}
+              level={values.level || undefined}
+              valueKey="slug"
+            />
+          </select>
+        </div>
+      )}
+
+      {taxonomy.categories.length > 0 && (
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor={id('category')} className="text-sm font-semibold">
+            {t('subject')}
+          </label>
+          <select
+            id={id('category')}
+            value={values.category ?? ''}
+            onChange={set('category')}
+            className={SELECT}
+          >
+            <option value="">{t('allSubjects')}</option>
+            <SubjectOptions
+              categories={taxonomy.categories}
+              valueKey="slug"
+              includeRoots
+              keep={values.category}
+            />
+          </select>
+        </div>
+      )}
+
       {showExam && (
         <fieldset className="flex flex-col gap-3 border-b border-rule pb-5">
-          <legend className="mb-3 text-sm font-semibold">Exam paper</legend>
+          <legend className="mb-3 text-sm font-semibold">{t('examPaper')}</legend>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={id('subject')} className="text-sm text-ink-2">
-              Subject
+              {t('examSubject')}
             </label>
             <input
               id={id('subject')}
               type="search"
               enterKeyHint="search"
               value={values.subject ?? ''}
-              onChange={(e) => onChange('subject', e.target.value)}
-              placeholder="e.g. Physics"
+              onChange={set('subject')}
+              placeholder={t('examSubjectPlaceholder')}
               className={SELECT}
             />
           </div>
           <div className="flex flex-col gap-1.5">
             <label htmlFor={id('year')} className="text-sm text-ink-2">
-              Year
+              {t('year')}
             </label>
             <select
               id={id('year')}
               value={values.year ?? ''}
-              onChange={(e) => onChange('year', e.target.value)}
+              onChange={set('year')}
               className={SELECT}
             >
-              <option value="">Any year</option>
+              <option value="">{t('anyYear')}</option>
               {examYears().map((y) => (
                 <option key={y} value={y}>
                   {y}
@@ -68,46 +133,18 @@ export function FilterFields({
 
       <div className="flex flex-col gap-1.5">
         <label htmlFor={id('language')} className="text-sm font-semibold">
-          Language
+          {t('language')}
         </label>
         <select
           id={id('language')}
           value={values.language ?? ''}
-          onChange={(e) => onChange('language', e.target.value)}
+          onChange={set('language')}
           className={SELECT}
         >
-          <option value="">Any language</option>
-          {LANGUAGES.map((l) => (
-            <option key={l.value} value={l.value}>
-              {l.label}
-            </option>
-          ))}
+          <option value="">{t('anyLanguage')}</option>
+          <LanguageOptions />
         </select>
       </div>
-
-      {categories.length > 0 && (
-        <fieldset>
-          <legend className="mb-2 text-sm font-semibold">Subject area</legend>
-          <div className="flex flex-col">
-            {[{ id: '', name: 'All subject areas', slug: '' }, ...categories].map((c) => (
-              <label
-                key={c.slug || 'all'}
-                className="flex min-h-11 pointer-fine:min-h-9 cursor-pointer items-center gap-3 text-sm"
-              >
-                <input
-                  type="radio"
-                  name={id('category')}
-                  value={c.slug}
-                  checked={(values.category ?? '') === c.slug}
-                  onChange={() => onChange('category', c.slug)}
-                  className="size-4 accent-[var(--ink)]"
-                />
-                {c.name}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-      )}
     </div>
   );
 }

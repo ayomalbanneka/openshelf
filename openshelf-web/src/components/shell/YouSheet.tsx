@@ -3,15 +3,19 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useState } from 'react';
 import { ChevronRight, LogOut } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useAuthStore } from '@/store/auth.store';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { accountLinks } from './accountLinks';
 import { Avatar } from './Avatar';
 import { ThemeToggle } from './ThemeToggle';
+import { LocaleSwitcher } from './LocaleSwitcher';
 
 /** The "You" tab on phones: account, contributing and settings in one sheet. */
 export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useTranslations('nav');
+  const ta = useTranslations('account');
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const pathname = usePathname();
@@ -26,7 +30,7 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
     <Sheet
       open={open}
       onClose={onClose}
-      title={user ? user.name : 'You'}
+      title={user ? user.name : t('you')}
       footer={
         user ? (
           <Button
@@ -39,7 +43,7 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
               logout();
             }}
           >
-            Sign out
+            {t('signOut')}
           </Button>
         ) : undefined
       }
@@ -59,7 +63,7 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
                   className="flex min-h-12 items-center gap-3 px-4 text-base hover:bg-sunken"
                 >
                   <Icon className="size-5 text-ink-2" aria-hidden />
-                  <span className="flex-1">{label}</span>
+                  <span className="flex-1">{ta(label)}</span>
                   <ChevronRight className="size-4 text-ink-2" aria-hidden />
                 </Link>
               </li>
@@ -68,11 +72,9 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
         </>
       ) : (
         <div className="flex flex-col gap-3 p-4">
-          <p className="text-sm text-ink-2">
-            Sign in to save resources, keep your place in what you&rsquo;re reading, and join clubs.
-          </p>
+          <p className="text-sm text-ink-2">{t('youSignedOut')}</p>
           <ButtonLink href="/register" block onClick={onClose}>
-            Join free
+            {t('joinFree')}
           </ButtonLink>
           <ButtonLink
             href={`/login?next=${encodeURIComponent(pathname)}`}
@@ -80,12 +82,13 @@ export function YouSheet({ open, onClose }: { open: boolean; onClose: () => void
             block
             onClick={onClose}
           >
-            Sign in
+            {t('signIn')}
           </ButtonLink>
         </div>
       )}
-      <div className="border-t border-rule p-4">
+      <div className="flex flex-col gap-4 border-t border-rule p-4">
         <ThemeToggle />
+        <LocaleSwitcher id="locale-switcher-sheet" showLabel />
       </div>
     </Sheet>
   );

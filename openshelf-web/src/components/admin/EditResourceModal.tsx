@@ -6,12 +6,11 @@ import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Alert';
 import { Field, Input, Select, Textarea } from '@/components/ui/Field';
-
-interface Category {
-  id: string;
-  name: string;
-  children?: Category[];
-}
+import { LanguageOptions } from '@/components/taxonomy/LanguageOptions';
+import { LevelOptions } from '@/components/taxonomy/LevelOptions';
+import { CurriculumOptions } from '@/components/taxonomy/CurriculumOptions';
+import { SubjectOptions } from '@/components/taxonomy/SubjectOptions';
+import { EMPTY_TAXONOMY, type Taxonomy } from '@/lib/taxonomy';
 
 export interface EditableResource {
   id: string;
@@ -23,30 +22,9 @@ export interface EditableResource {
   publicationYear?: number | null;
   pageCount?: number | null;
   category?: { id?: string; name: string };
+  level?: string | null;
+  curriculumId?: string | null;
 }
-
-const LANGUAGES: [string, string][] = [
-  ['en', 'English'],
-  ['si', 'Sinhala'],
-  ['ta', 'Tamil'],
-  ['fr', 'French'],
-  ['de', 'German'],
-  ['es', 'Spanish'],
-  ['pt', 'Portuguese'],
-  ['ar', 'Arabic'],
-  ['zh', 'Chinese'],
-  ['hi', 'Hindi'],
-  ['ja', 'Japanese'],
-  ['ko', 'Korean'],
-  ['ru', 'Russian'],
-  ['it', 'Italian'],
-  ['nl', 'Dutch'],
-  ['sv', 'Swedish'],
-  ['pl', 'Polish'],
-  ['tr', 'Turkish'],
-  ['id', 'Indonesian'],
-  ['ms', 'Malay'],
-];
 
 function EditForm({
   resource,
@@ -63,19 +41,22 @@ function EditForm({
     description: resource.description ?? '',
     language: resource.language ?? 'en',
     categoryId: resource.category?.id ?? '',
+    level: resource.level ?? '',
+    curriculumId: resource.curriculumId ?? '',
     publisher: resource.publisher ?? '',
     publicationYear: resource.publicationYear ? String(resource.publicationYear) : '',
     pageCount: resource.pageCount ? String(resource.pageCount) : '',
   });
-  const [categories, setCategories] = useState<Category[]>([]);
+  const [taxonomy, setTaxonomy] = useState<Taxonomy>(EMPTY_TAXONOMY);
+  const categories = taxonomy.categories;
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [titleError, setTitleError] = useState('');
 
   useEffect(() => {
     http
-      .get('/categories')
-      .then((r) => setCategories(r.data.data ?? r.data))
+      .get<Taxonomy>('/taxonomy')
+      .then((r) => setTaxonomy(r.data))
       .catch(() => {});
   }, []);
 
@@ -100,6 +81,9 @@ function EditForm({
         description: form.description.trim() || undefined,
         language: form.language,
         categoryId: form.categoryId || undefined,
+        // Empty strings clear these two.
+        level: form.level,
+        curriculumId: form.curriculumId,
         publisher: form.publisher.trim() || undefined,
         publicationYear: form.publicationYear.trim() || undefined,
         pageCount: form.pageCount.trim() || undefined,
@@ -128,32 +112,31 @@ function EditForm({
         <Input value={form.author} onChange={set('author')} />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Category" id="edit-category">
+        <Field label="Subject" id="edit-category" className="sm:col-span-2">
           <Select value={form.categoryId} onChange={set('categoryId')}>
             {!form.categoryId && <option value="">Choose one</option>}
-            {categories.map((c) => (
-              <optgroup key={c.id} label={c.name}>
-                <option value={c.id}>{c.name} (general)</option>
-                {c.children?.map((ch) => (
-                  <option key={ch.id} value={ch.id}>
-                    {ch.name}
-                  </option>
-                ))}
-              </optgroup>
-            ))}
-            {/* Keep the current value visible while categories load. */}
+            <SubjectOptions categories={categories} valueKey="id" keep={form.categoryId} />
+            {/* Keep the current value visible while the subject list loads. */}
             {categories.length === 0 && form.categoryId && (
               <option value={form.categoryId}>{resource.category?.name}</option>
             )}
           </Select>
         </Field>
+        <Field label="Level" id="edit-level" optional>
+          <Select value={form.level} onChange={set('level')}>
+            <option value="">Not set</option>
+            <LevelOptions />
+          </Select>
+        </Field>
+        <Field label="Curriculum or exam" id="edit-curriculum" optional>
+          <Select value={form.curriculumId} onChange={set('curriculumId')}>
+            <option value="">Not set</option>
+            <CurriculumOptions curricula={taxonomy.curricula} valueKey="id" />
+          </Select>
+        </Field>
         <Field label="Language" id="edit-language">
           <Select value={form.language} onChange={set('language')}>
-            {LANGUAGES.map(([code, name]) => (
-              <option key={code} value={code}>
-                {name}
-              </option>
-            ))}
+            <LanguageOptions />
           </Select>
         </Field>
         <Field label="Publisher" id="edit-publisher" optional>

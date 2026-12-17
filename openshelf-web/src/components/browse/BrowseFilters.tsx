@@ -2,6 +2,7 @@
 import { useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { SlidersHorizontal } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { http } from '@/lib/api';
 import { Sheet } from '@/components/ui/Sheet';
 import { Button } from '@/components/ui/Button';
@@ -12,26 +13,16 @@ import {
   type BrowseParams,
   type Filters,
 } from '@/lib/browse-params';
+import type { Taxonomy } from '@/lib/taxonomy';
 import { FilterFields } from './FilterFields';
-
-interface Category {
-  id: string;
-  name: string;
-  slug: string;
-}
 
 function pickFilters(params: BrowseParams): Filters {
   return Object.fromEntries(FILTER_KEYS.map((k) => [k, params[k] ?? ''])) as Filters;
 }
 
 /** From 1024 px: a left column whose changes apply straight away. */
-export function FilterSidebar({
-  params,
-  categories,
-}: {
-  params: BrowseParams;
-  categories: Category[];
-}) {
+export function FilterSidebar({ params, taxonomy }: { params: BrowseParams; taxonomy: Taxonomy }) {
+  const t = useTranslations('browse');
   const router = useRouter();
   const [values, setValues] = useState<Filters>(() => pickFilters(params));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -44,24 +35,26 @@ export function FilterSidebar({
     setValues(pickFilters(params));
   }
 
-  const onChange = (k: keyof Filters, v: string) => {
-    const next = { ...values, [k]: v };
+  const onChange = (changes: Filters) => {
+    const next = { ...values, ...changes };
     setValues(next);
     clearTimeout(timer.current);
     const go = () => router.push(browseHref(params, { ...next }), { scroll: false });
-    // Typing a subject waits for a pause; selects apply at once.
-    if (k === 'subject') timer.current = setTimeout(go, 400);
+    // Typing an exam subject waits for a pause; selects apply at once.
+    if ('subject' in changes) timer.current = setTimeout(go, 400);
     else go();
   };
 
   return (
-    <aside aria-label="Filters" className="hidden lg:block">
-      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-ink-2">Filters</h2>
+    <aside aria-label={t('filters')} className="hidden lg:block">
+      <h2 className="mb-4 text-sm font-semibold uppercase tracking-wide text-ink-2">
+        {t('filters')}
+      </h2>
       <FilterFields
         idPrefix="side"
         values={values}
         onChange={onChange}
-        categories={categories}
+        taxonomy={taxonomy}
         showExam={params.type === 'EXAM_PAPER'}
       />
     </aside>
@@ -71,11 +64,12 @@ export function FilterSidebar({
 /** Under 1024 px: a Filters button that opens a bottom sheet with a live result count. */
 export function FilterSheetButton({
   params,
-  categories,
+  taxonomy,
 }: {
   params: BrowseParams;
-  categories: Category[];
+  taxonomy: Taxonomy;
 }) {
+  const t = useTranslations('browse');
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<Filters>(() => pickFilters(params));
@@ -127,7 +121,7 @@ export function FilterSheetButton({
         onClick={openSheet}
         icon={<SlidersHorizontal className="size-4" aria-hidden />}
       >
-        Filters
+        {t('filters')}
         {active > 0 && (
           <span className="ml-0.5 inline-flex size-5 items-center justify-center rounded-full bg-highlight font-mono text-micro text-[#1a2226]">
             {active}
@@ -138,19 +132,19 @@ export function FilterSheetButton({
       <Sheet
         open={open}
         onClose={() => setOpen(false)}
-        title="Filters"
+        title={t('filters')}
         footer={
           <div className="flex items-center gap-3">
             <Button variant="ghost" onClick={clear}>
-              Clear all
+              {t('clearAll')}
             </Button>
             <Button className="flex-1" onClick={apply}>
               <span aria-live="polite">
                 {count === null
-                  ? 'Show results'
+                  ? t('showResults')
                   : count === 0
-                    ? 'No results'
-                    : `Show ${count.toLocaleString()} result${count === 1 ? '' : 's'}`}
+                    ? t('noResults')
+                    : t('showCount', { count })}
               </span>
             </Button>
           </div>
@@ -160,8 +154,8 @@ export function FilterSheetButton({
           <FilterFields
             idPrefix="sheet"
             values={draft}
-            onChange={(k, v) => setDraft((d) => ({ ...d, [k]: v }))}
-            categories={categories}
+            onChange={(changes) => setDraft((d) => ({ ...d, ...changes }))}
+            taxonomy={taxonomy}
             showExam={params.type === 'EXAM_PAPER'}
           />
         </div>

@@ -1,6 +1,7 @@
 'use client';
 import { useRef, useState } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
+import { useTranslations } from 'next-intl';
 import { Download, Flag, ListPlus, Share2, FileCheck2 } from 'lucide-react';
 import type { Resource } from '@/types';
 import { useAuthStore } from '@/store/auth.store';
@@ -39,7 +40,11 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
   const actionsRef = useRef<HTMLDivElement>(null);
   const readerRef = useRef<HTMLDivElement>(null);
 
-  const action = primaryAction(resource);
+  const t = useTranslations();
+  const action = primaryAction(resource, {
+    action: t(`types.${resource.type}.action`),
+    download: t('resource.download'),
+  });
   const markScheme = resource.examPaper?.markSchemeUrl;
 
   const activate = () => {
@@ -65,7 +70,7 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
       if (navigator.share) await navigator.share({ title: resource.title, url });
       else {
         await navigator.clipboard.writeText(url);
-        toast.success('Link copied');
+        toast.success(t('resource.linkCopied'));
       }
     } catch {
       // Share sheet dismissed.
@@ -74,19 +79,19 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
 
   const overflow: OverflowItem[] = [
     {
-      label: 'Download file',
+      label: t('resource.downloadFile'),
       icon: Download,
       href: resource.fileUrl,
       external: true,
     },
     {
-      label: 'Add to a list',
+      label: t('resource.addToList'),
       icon: ListPlus,
       onSelect: () => requireUser(() => setListOpen(true)),
     },
-    { label: 'Share', icon: Share2, onSelect: share },
+    { label: t('resource.share'), icon: Share2, onSelect: share },
     {
-      label: 'Report a problem',
+      label: t('resource.report'),
       icon: Flag,
       onSelect: () => requireUser(() => setReportOpen(true)),
       tone: 'danger',
@@ -118,11 +123,11 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
                 })}
               >
                 <FileCheck2 className="size-5" aria-hidden />
-                Mark scheme
+                {t('resource.markScheme')}
                 <span className="sr-only">(opens in a new tab)</span>
               </a>
             )}
-            <OverflowMenu items={overflow} />
+            <OverflowMenu items={overflow} label={t('resource.moreActions')} />
           </div>
         }
       />
@@ -132,7 +137,7 @@ export function ResourceDetail({ resource }: { resource: Resource }) {
           <div
             ref={readerRef}
             tabIndex={-1}
-            aria-label={action.kind === 'audio' ? 'Audio player' : 'Reader'}
+            aria-label={action.kind === 'audio' ? t('resource.audioPlayer') : t('resource.reader')}
             role="region"
             className="scroll-mt-20 outline-none lg:-ml-[16.5rem] lg:max-w-none lg:w-[calc(100%+16.5rem)]"
           >

@@ -3,14 +3,18 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ChevronDown, LogOut } from 'lucide-react';
+import { useTranslations } from 'next-intl';
 import { useAuthStore } from '@/store/auth.store';
 import { cn } from '@/lib/utils';
 import { accountLinks } from './accountLinks';
 import { Avatar } from './Avatar';
+import { LocaleSwitcher } from './LocaleSwitcher';
 import { ThemeToggle } from './ThemeToggle';
 
 /** Desktop account menu: a disclosure button that reveals a list of links. */
 export function AccountMenu() {
+  const t = useTranslations('nav');
+  const ta = useTranslations('account');
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const pathname = usePathname();
@@ -59,8 +63,10 @@ export function AccountMenu() {
         className="flex min-h-11 pointer-fine:min-h-10 items-center gap-2 rounded-control pl-1 pr-2 hover:bg-sunken"
       >
         <Avatar name={user.name} />
-        <span className="sr-only">Account menu for </span>
-        <span className="text-sm font-semibold max-w-32 truncate">{firstName}</span>
+        <span className="sr-only">{t('accountMenu')} </span>
+        <span className="hidden xl:inline text-sm font-semibold max-w-32 truncate">
+          {firstName}
+        </span>
         <ChevronDown
           className={cn('size-4 text-ink-2 transition-transform', open && 'rotate-180')}
           aria-hidden
@@ -88,13 +94,14 @@ export function AccountMenu() {
                 onClick={() => setOpen(false)}
               >
                 <Icon className="size-4 text-ink-2" aria-hidden />
-                {label}
+                {ta(label)}
               </Link>
             </li>
           ))}
         </ul>
-        <div className="border-t border-rule p-4">
+        <div className="flex flex-col gap-4 border-t border-rule p-4">
           <ThemeToggle />
+          <LocaleSwitcher id="locale-switcher-account" showLabel />
         </div>
         <div className="border-t border-rule py-1">
           <button
@@ -106,7 +113,7 @@ export function AccountMenu() {
             className="flex w-full min-h-10 items-center gap-3 px-4 text-sm text-error hover:bg-sunken"
           >
             <LogOut className="size-4" aria-hidden />
-            Sign out
+            {t('signOut')}
           </button>
         </div>
       </div>

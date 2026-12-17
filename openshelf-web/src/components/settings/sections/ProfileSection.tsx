@@ -14,6 +14,7 @@ import { Panel } from '@/components/ui/Panel';
 import { Spinner } from '@/components/ui/Spinner';
 import { StatusPill } from '@/components/ui/StatusPill';
 import { Avatar } from '@/components/shell/Avatar';
+import { LanguageOptions } from '@/components/taxonomy/LanguageOptions';
 
 const BIO_MAX = 300;
 
@@ -30,17 +31,6 @@ const schema = z.object({
   preferredLanguage: z.string().optional(),
 });
 type ProfileData = z.infer<typeof schema>;
-
-const LANGUAGES = [
-  { value: 'en', label: 'English' },
-  { value: 'si', label: 'සිංහල (Sinhala)' },
-  { value: 'ta', label: 'தமிழ் (Tamil)' },
-  { value: 'fr', label: 'Français (French)' },
-  { value: 'de', label: 'Deutsch (German)' },
-  { value: 'es', label: 'Español (Spanish)' },
-  { value: 'zh', label: '中文 (Chinese)' },
-  { value: 'ar', label: 'العربية (Arabic)' },
-];
 
 const COUNTRIES = [
   'Sri Lanka',
@@ -236,11 +226,7 @@ export function ProfileSection() {
             </Field>
             <Field label="Language you read most" id="preferredLanguage" optional>
               <Select {...register('preferredLanguage')}>
-                {LANGUAGES.map((l) => (
-                  <option key={l.value} value={l.value}>
-                    {l.label}
-                  </option>
-                ))}
+                <LanguageOptions />
               </Select>
             </Field>
           </div>

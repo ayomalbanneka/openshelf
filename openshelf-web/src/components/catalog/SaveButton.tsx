@@ -1,4 +1,6 @@
 'use client';
+
+import { useTranslations } from 'next-intl';
 import { Bookmark } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useBookmark } from '@/hooks/useBookmark';
@@ -15,6 +17,7 @@ interface SaveButtonProps {
  * in from the top, which confirms it without a toast.
  */
 export function SaveButton({ resource, variant = 'icon', className }: SaveButtonProps) {
+  const t = useTranslations('resource');
   const { saved, pending, toggle } = useBookmark(resource);
 
   const icon = (
@@ -48,7 +51,7 @@ export function SaveButton({ resource, variant = 'icon', className }: SaveButton
         )}
       >
         {icon}
-        {saved ? 'Saved' : 'Save'}
+        {saved ? t('saved') : t('save')}
       </button>
     );
   }
@@ -57,8 +60,8 @@ export function SaveButton({ resource, variant = 'icon', className }: SaveButton
     <button
       type="button"
       aria-pressed={saved}
-      aria-label={`Save ${resource.title}`}
-      title={saved ? 'Saved' : 'Save'}
+      aria-label={t('saveTitle', { title: resource.title })}
+      title={saved ? t('saved') : t('save')}
       disabled={pending}
       onClick={toggle}
       className={cn(

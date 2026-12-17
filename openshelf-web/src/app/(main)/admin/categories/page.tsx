@@ -9,55 +9,110 @@ import { Field, Input, Select } from '@/components/ui/Field';
 import { Panel } from '@/components/ui/Panel';
 import { ConfirmAction, StatusLine } from '@/components/admin/kit';
 
-interface Child {
+interface AdminCategory {
   id: string;
   name: string;
   slug: string;
-  _count: { resources: number };
-}
-interface Category extends Child {
-  description?: string;
-  children: Child[];
+  description?: string | null;
+  parentId: string | null;
+  iscedCode: string | null;
+  aliases: string[];
+  _count: { resources: number; children: number };
 }
 
-function Row({
-  c,
-  depth,
-  onDelete,
-}: {
-  c: Child & { description?: string };
-  depth: 0 | 1;
-  onDelete: (c: Child) => void;
-}) {
+interface Node extends AdminCategory {
+  children: Node[];
+}
+
+function tree(list: AdminCategory[]): Node[] {
+  const nodes = new Map<string, Node>(list.map((c) => [c.id, { ...c, children: [] }]));
+  const roots: Node[] = [];
+  for (const n of nodes.values()) {
+    const parent = n.parentId ? nodes.get(n.parentId) : undefined;
+    if (parent) parent.children.push(n);
+    else roots.push(n);
+  }
+  return roots;
+}
+
+const matches = (c: AdminCategory, q: string) =>
+  [c.name, c.slug, c.iscedCode ?? '', ...c.aliases].some((s) => s.toLowerCase().includes(q));
+
+/** Total resources filed here or anywhere below. */
+const total = (n: Node): number =>
+  n._count.resources + n.children.reduce((a, c) => a + total(c), 0);
+
+function Row({ c, depth, onDelete }: { c: Node; depth: number; onDelete: (c: Node) => void }) {
+  const count = total(c);
   return (
-    <li
-      className={
-        depth === 0
-          ? 'flex items-center gap-3 border-b border-rule py-2'
-          : 'flex items-center gap-3 border-b border-rule py-1.5 pl-6 before:mr-[-0.25rem] before:text-ink-2 before:content-["└"]'
-      }
+    <div
+      className="flex items-center gap-3 border-b border-rule py-1.5"
+      style={{ paddingInlineStart: `${depth * 1.5}rem` }}
     >
       <div className="min-w-0 flex-1">
         <span className={depth === 0 ? 'font-semibold' : ''}>{c.name}</span>
+        {c.iscedCode && (
+          <span className="ml-2 font-mono text-xs text-ink-2" title="ISCED-F 2013 field code">
+            {c.iscedCode}
+          </span>
+        )}
+        {c.aliases.length > 0 && (
+          <span className="block truncate text-xs text-ink-2">
+            Also found as {c.aliases.join(', ')}
+          </span>
+        )}
         {c.description && (
           <span className="block truncate text-xs text-ink-2">{c.description}</span>
         )}
       </div>
       <span className="font-mono text-xs text-ink-2 tabular">
-        {c._count.resources} {c._count.resources === 1 ? 'resource' : 'resources'}
+        {count} {count === 1 ? 'resource' : 'resources'}
       </span>
-      <ConfirmAction
-        label="Delete"
-        name={c.name}
-        question={c._count.resources ? 'It still has resources. Delete?' : 'Delete?'}
-        onConfirm={() => onDelete(c)}
-      />
+      {/* Only empty leaves can go: the API refuses anything with subjects or resources. */}
+      {c.children.length === 0 && c._count.resources === 0 && (
+        <ConfirmAction
+          label="Delete"
+          name={c.name}
+          question="Delete?"
+          onConfirm={() => onDelete(c)}
+        />
+      )}
+    </div>
+  );
+}
+
+function Branch({
+  node,
+  depth,
+  query,
+  onDelete,
+}: {
+  node: Node;
+  depth: number;
+  query: string;
+  onDelete: (c: Node) => void;
+}) {
+  const kids = node.children.filter((k) => !query || keep(k, query));
+  return (
+    <li>
+      <Row c={node} depth={depth} onDelete={onDelete} />
+      {kids.length > 0 && (
+        <ul>
+          {kids.map((k) => (
+            <Branch key={k.id} node={k} depth={depth + 1} query={query} onDelete={onDelete} />
+          ))}
+        </ul>
+      )}
     </li>
   );
 }
 
+/** Keep a node when it, or anything below it, matches. */
+const keep = (n: Node, q: string): boolean => matches(n, q) || n.children.some((k) => keep(k, q));
+
 export default function CategoriesPage() {
-  const [cats, setCats] = useState<Category[] | null>(null);
+  const [cats, setCats] = useState<AdminCategory[] | null>(null);
+  const [query, setQuery] = useState('');
   const [loadError, setLoadError] = useState('');
   const [status, setStatus] = useState('');
   const [name, setName] = useState('');
@@ -104,7 +159,7 @@ export default function CategoriesPage() {
     }
   };
 
-  const remove = async (c: Child) => {
+  const remove = async (c: AdminCategory) => {
     try {
       await http.delete(`/admin/categories/${c.id}`);
       setStatus(`Deleted “${c.name}”.`);
@@ -114,12 +169,15 @@ export default function CategoriesPage() {
     }
   };
 
+  const roots = tree(cats ?? []);
+  const q = query.trim().toLowerCase();
+
   return (
     <>
       <PageHeader
         eyebrow="Catalogue"
         title="Categories"
-        description="Two levels: a subject, and optional sub-subjects under it."
+        description="Broad fields and fields follow UNESCO's ISCED-F 2013 codes. Subjects sit under a field."
       />
       <StatusLine>{status}</StatusLine>
       <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start">
@@ -143,18 +201,39 @@ export default function CategoriesPage() {
           ) : cats.length === 0 ? (
             <p className="text-ink-2">No categories yet. Add the first one.</p>
           ) : (
-            <ul className="border-t border-rule text-sm">
-              {cats.map((c) => (
-                <li key={c.id}>
-                  <ul>
-                    <Row c={c} depth={0} onDelete={remove} />
-                    {c.children?.map((ch) => (
-                      <Row key={ch.id} c={ch} depth={1} onDelete={remove} />
-                    ))}
-                  </ul>
-                </li>
-              ))}
-            </ul>
+            <>
+              <Field label="Find a category" id="cat-find" className="mb-4 max-w-sm">
+                <Input
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Name, alias or ISCED code"
+                />
+              </Field>
+              <ul className="border-t border-rule text-sm">
+                {roots
+                  .filter((r) => !q || keep(r, q))
+                  .map((r) =>
+                    q || r.children.length === 0 ? (
+                      <Branch key={r.id} node={r} depth={0} query={q} onDelete={remove} />
+                    ) : (
+                      <li key={r.id}>
+                        {/* Collapsed by default: 280 rows is too many to scan at once. */}
+                        <details className="group">
+                          <summary className="cursor-pointer list-none [&::-webkit-details-marker]:hidden">
+                            <Row c={r} depth={0} onDelete={remove} />
+                          </summary>
+                          <ul>
+                            {r.children.map((k) => (
+                              <Branch key={k.id} node={k} depth={1} query="" onDelete={remove} />
+                            ))}
+                          </ul>
+                        </details>
+                      </li>
+                    )
+                  )}
+              </ul>
+            </>
           )}
         </section>
 
@@ -170,13 +249,18 @@ export default function CategoriesPage() {
                 }}
               />
             </Field>
-            <Field label="Under" id="cat-parent" hint="Leave as top level for a new subject.">
+            <Field label="Under" id="cat-parent" hint="Most new subjects belong under a field.">
               <Select value={parent} onChange={(e) => setParent(e.target.value)}>
-                <option value="">Top level</option>
-                {cats?.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.name}
-                  </option>
+                <option value="">Top level (a new broad field)</option>
+                {roots.map((r) => (
+                  <optgroup key={r.id} label={r.name}>
+                    <option value={r.id}>{r.name} itself</option>
+                    {r.children.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {f.name}
+                      </option>
+                    ))}
+                  </optgroup>
                 ))}
               </Select>
             </Field>

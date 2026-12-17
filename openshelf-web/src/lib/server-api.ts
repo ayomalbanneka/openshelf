@@ -1,3 +1,4 @@
+import type { Taxonomy } from './taxonomy';
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000/api';
 
 /// A simple wrapper around fetch to handle query parameters and error handling
@@ -53,6 +54,14 @@ export const serverApi = {
         return res.json();
       },
     },
+  },
+
+  // Levels, curricula, the subject tree and languages. Cached for five
+  // minutes; the API sends the same max-age.
+  taxonomy: async (): Promise<Taxonomy> => {
+    const res = await fetch(`${BASE_URL}/taxonomy`, { next: { revalidate: 300 } });
+    if (!res.ok) throw new Error('Failed to fetch taxonomy');
+    return res.json();
   },
 
   categories: {

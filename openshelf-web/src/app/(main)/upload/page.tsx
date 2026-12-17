@@ -4,12 +4,13 @@ import { RequireAuth } from '@/components/auth/RequireAuth';
 import { Container } from '@/components/ui/Container';
 import { PageHeader } from '@/components/ui/PageHeader';
 import { UploadForm } from '@/components/resource/UploadForm';
+import { EMPTY_TAXONOMY } from '@/lib/taxonomy';
 
 export const metadata: Metadata = { title: 'Upload', robots: { index: false } };
 
 export default async function UploadPage() {
-  const [categories, tags] = await Promise.all([
-    serverApi.categories.list().catch(() => []),
+  const [taxonomy, tags] = await Promise.all([
+    serverApi.taxonomy().catch(() => EMPTY_TAXONOMY),
     serverApi.tags.list().catch(() => []),
   ]);
 
@@ -20,7 +21,7 @@ export default async function UploadPage() {
           title="Upload"
           description="Share a book, exam paper, document, course or recording. It goes public after a moderator checks it."
         />
-        <UploadForm categories={categories} tags={tags} />
+        <UploadForm taxonomy={taxonomy} tags={tags} />
       </Container>
     </RequireAuth>
   );

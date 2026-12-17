@@ -1,34 +1,33 @@
 import Link from 'next/link';
+import { useLocale, useTranslations } from 'next-intl';
+import { localName, type Locale } from '@/lib/taxonomy';
 import type { Resource } from '@/types';
 import { Cover } from '@/components/catalog/Cover';
 import { CatalogLine } from '@/components/catalog/CatalogLine';
 import { TypeLabel } from '@/components/catalog/TypeLabel';
 
-const EXAM_TYPES: Record<string, string> = {
-  PAST_PAPER: 'Past paper',
-  MODEL_PAPER: 'Model paper',
-  ASSIGNMENT: 'Assignment',
-  QUIZ: 'Quiz',
-};
+const EXAM_TYPES = new Set(['PAST_PAPER', 'MODEL_PAPER', 'ASSIGNMENT', 'QUIZ']);
 
 /** Exam papers: subject, year, grade and source, visible without scrolling. */
 function ExamFacts({ exam }: { exam: NonNullable<Resource['examPaper']> }) {
+  const t = useTranslations('resource.exam');
+  const kind = exam.examType;
   const rows: [string, string | number | null | undefined][] = [
-    ['Subject', exam.subject],
-    ['Year', exam.year],
-    ['Grade', exam.grade],
-    ['From', exam.institution],
-    ['Type', exam.examType ? (EXAM_TYPES[exam.examType] ?? exam.examType) : null],
-    ['Term', exam.semester],
+    [t('subject'), exam.subject],
+    [t('year'), exam.year],
+    [t('grade'), exam.grade],
+    [t('from'), exam.institution],
+    [t('type'), kind ? (EXAM_TYPES.has(kind) ? t(kind) : kind) : null],
+    [t('term'), exam.semester],
   ];
   return (
-    <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-0.5 text-sm">
+    <dl className="mt-3 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-0.5 text-sm">
       {rows
         .filter(([, v]) => v)
         .map(([k, v]) => (
           <div key={k} className="contents">
             <dt className="text-ink-2">{k}</dt>
-            <dd className="font-semibold">{v}</dd>
+            <dd className="font-semibold [overflow-wrap:anywhere]">{v}</dd>
           </div>
         ))}
     </dl>
@@ -42,6 +41,8 @@ export function ResourceHeader({
   resource: Resource;
   actions: React.ReactNode;
 }) {
+  const t = useTranslations();
+  const locale = useLocale() as Locale;
   const lang = resource.language && resource.language !== 'en' ? resource.language : undefined;
   return (
     <header className="grid grid-cols-[7rem_minmax(0,1fr)] gap-x-4 gap-y-5 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-x-6 lg:grid-cols-[14rem_minmax(0,1fr)] lg:gap-x-10">
@@ -55,20 +56,36 @@ export function ResourceHeader({
         />
       </div>
       <div className="min-w-0 flex-1">
-        <nav aria-label="Breadcrumb" className="mb-2 hidden text-sm text-ink-2 sm:block">
+        <nav
+          aria-label={t('resource.breadcrumb')}
+          className="mb-2 hidden text-sm text-ink-2 sm:block"
+        >
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
               <Link href="/browse" className="hover:text-ink hover:underline underline-offset-3">
-                Browse
+                {t('nav.browse')}
               </Link>
             </li>
             <li aria-hidden>/</li>
+            {resource.category.parent && (
+              <>
+                <li>
+                  <Link
+                    href={`/browse?category=${resource.category.parent.slug}`}
+                    className="hover:text-ink hover:underline underline-offset-3"
+                  >
+                    {localName(resource.category.parent, locale)}
+                  </Link>
+                </li>
+                <li aria-hidden>/</li>
+              </>
+            )}
             <li>
               <Link
                 href={`/browse?category=${resource.category.slug}`}
                 className="hover:text-ink hover:underline underline-offset-3"
               >
-                {resource.category.name}
+                {localName(resource.category, locale)}
               </Link>
             </li>
           </ol>

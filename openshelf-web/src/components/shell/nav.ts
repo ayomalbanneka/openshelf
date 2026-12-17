@@ -2,22 +2,23 @@ import { BookOpen, Library, Search, Users, CircleUser, type LucideIcon } from 'l
 
 export interface NavItem {
   href: string;
-  label: string;
+  /** Key in the "nav" messages. */
+  label: 'browse' | 'search' | 'library' | 'clubs';
   icon: LucideIcon;
   /** Path prefixes that mark this item as current. */
   match: string[];
 }
 
 export const PRIMARY_NAV: NavItem[] = [
-  { href: '/browse', label: 'Browse', icon: BookOpen, match: ['/browse', '/resources'] },
-  { href: '/search', label: 'Search', icon: Search, match: ['/search'] },
+  { href: '/browse', label: 'browse', icon: BookOpen, match: ['/browse', '/resources'] },
+  { href: '/search', label: 'search', icon: Search, match: ['/search'] },
   {
     href: '/library',
-    label: 'Library',
+    label: 'library',
     icon: Library,
     match: ['/library', '/lists', '/dashboard'],
   },
-  { href: '/clubs', label: 'Clubs', icon: Users, match: ['/clubs'] },
+  { href: '/clubs', label: 'clubs', icon: Users, match: ['/clubs'] },
 ];
 
 export const YOU_ICON = CircleUser;
