@@ -174,7 +174,7 @@ const login = async ({ email, password }) => {
     throw err;
   }
 
-  const { passwordHash, ...safeUser } = user;
+  const { passwordHash: _passwordHash, ...safeUser } = user;
   const tokens = await generateTokens(user.id);
   return { user: safeUser, ...tokens };
 };
@@ -269,7 +269,7 @@ const adminLoginStep2 = async ({ userId, code }) => {
     data: { usedAt: new Date() },
   });
 
-  const { passwordHash, ...safeUser } = user;
+  const { passwordHash: _passwordHash, ...safeUser } = user;
   const tokens = await generateTokens(user.id);
   return { user: safeUser, ...tokens };
 };

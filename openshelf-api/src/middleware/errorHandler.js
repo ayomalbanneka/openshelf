@@ -1,7 +1,7 @@
 import multer from 'multer';
 import { errorsTotal } from '../config/metrics.js';
 
-const errorHandler = (err, req, res, next) => {
+const errorHandler = (err, req, res, _next) => {
   console.error(err.stack);
 
   // Multer file size exceeded

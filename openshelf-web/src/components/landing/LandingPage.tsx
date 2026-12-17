@@ -76,14 +76,9 @@ async function Shelves() {
       <div className="reveal">
         <CoverMarquee
           items={covers}
-          header={
-            <div className="max-w-[40rem]">
-              <p className={EYEBROW}>Just added</p>
-              <h2 id="shelves-heading" className={H2}>
-                Fresh on the shelves
-              </h2>
-            </div>
-          }
+          eyebrow="Just added"
+          title="Fresh on the shelves"
+          headingId="shelves-heading"
         />
       </div>
       <Container>

@@ -1,6 +1,6 @@
 import rateLimit from 'express-rate-limit';
 
-const ipKeyGenerator  = rateLimit;
+const ipKeyGenerator = rateLimit;
 
 const getIp = (req) => req.headers['x-forwarded-for']?.split(',')[0].trim() ?? req.ip;
 

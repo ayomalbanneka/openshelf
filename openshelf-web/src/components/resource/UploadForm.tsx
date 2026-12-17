@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useForm, type FieldPath } from 'react-hook-form';
+import { useForm, useWatch, type FieldPath } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Check, FileUp, Plus, Trash2, X } from 'lucide-react';
@@ -632,27 +632,23 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
     shouldFocusError: true,
     mode: 'onTouched',
   });
-  const { register, watch, setValue, getValues, trigger, formState, reset } = form;
+  const { register, setValue, getValues, trigger, formState, reset, control } = form;
   const errors = formState.errors;
-  const type = watch('type') as ResourceType;
+  // useWatch rather than the form's watch function, which the React Compiler can't memoise.
+  const values = useWatch({ control });
+  const type = values.type as ResourceType;
   const meta = TYPES.find((t) => t.value === type)!;
   const isCourse = type === 'COURSE';
   const extras = EXTRA[type];
 
   // Save typed details as you go. Files can't be stored, so they aren't.
+  // Nothing is saved until something has been typed, so an untouched form
+  // doesn't offer to "restore" an empty draft next time.
+  const touched = formState.isDirty || tagIds.length > 0;
   useEffect(() => {
-    const sub = watch((values) => {
-      localStorage.setItem(DRAFT_KEY, JSON.stringify({ values, tagIds, savedAt: Date.now() }));
-    });
-    return () => sub.unsubscribe();
-  }, [watch, tagIds]);
-
-  useEffect(() => {
-    localStorage.setItem(
-      DRAFT_KEY,
-      JSON.stringify({ values: getValues(), tagIds, savedAt: Date.now() })
-    );
-  }, [tagIds, getValues]);
+    if (!touched) return;
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ values, tagIds, savedAt: Date.now() }));
+  }, [values, tagIds, touched]);
 
   const go = (s: Step) => {
     setStep(s);
@@ -750,7 +746,7 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
     }
   };
 
-  const categoryId = watch('categoryId');
+  const categoryId = values.categoryId;
   let category = '';
   for (const c of categories) {
     if (c.id === categoryId) category = c.name;
@@ -795,7 +791,7 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
     );
   }
 
-  const title = watch('title');
+  const title = values.title;
 
   return (
     <form noValidate onSubmit={(e) => e.preventDefault()}>
@@ -1041,14 +1037,14 @@ export function UploadForm({ categories, tags }: { categories: Category[]; tags:
             { label: 'Category', value: category, edit: 1 as Step },
             {
               label: 'Language',
-              value: LANGUAGES.find((l) => l.value === watch('language'))?.label,
+              value: LANGUAGES.find((l) => l.value === values.language)?.label,
               edit: 1 as Step,
             },
             ...(type === 'EXAM_PAPER'
               ? [
                   {
                     label: 'Exam',
-                    value: [watch('examSubject'), watch('examYear'), watch('examGrade')]
+                    value: [values.examSubject, values.examYear, values.examGrade]
                       .filter(Boolean)
                       .join(' · '),
                     edit: 1 as Step,

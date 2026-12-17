@@ -121,7 +121,7 @@ const logout = async (req, res, next) => {
   }
 };
 
-const oauthCallback = async (req, res, next) => {
+const oauthCallback = async (req, res, _next) => {
   try {
     const tokens = await generateTokens(req.user.id);
     setTokenCookies(res, tokens);

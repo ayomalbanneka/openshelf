@@ -34,7 +34,7 @@ export function ResourceList({
       <ul className={cn(AUTO_CLASSES, className)}>
         {resources.map((r, i) => (
           <li key={r.id} className={AUTO_ITEM}>
-            <ResourceItem resource={r} priority={i < 2} headingLevel={headingLevel} />
+            <ResourceItem resource={r} priority={i < 10} headingLevel={headingLevel} />
           </li>
         ))}
       </ul>
@@ -45,7 +45,8 @@ export function ResourceList({
       <ul className={cn(GRID_CLASSES, className)}>
         {resources.map((r, i) => (
           <li key={r.id}>
-            <ResourceTile resource={r} priority={i < 4} headingLevel={headingLevel} />
+            {/* The first two rows (up to ten covers) can hold the LCP on tall screens, so they load eagerly. */}
+            <ResourceTile resource={r} priority={i < 10} headingLevel={headingLevel} />
           </li>
         ))}
       </ul>

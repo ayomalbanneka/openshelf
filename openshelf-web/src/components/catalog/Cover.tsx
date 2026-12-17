@@ -51,7 +51,9 @@ export function Cover({ resource, sizes, priority, scale = 'md', className }: Co
           alt=""
           fill
           sizes={sizes}
-          priority={priority}
+          // Next 16 dropped `priority`: load above-the-fold covers eagerly and first.
+          loading={priority ? 'eager' : undefined}
+          fetchPriority={priority ? 'high' : undefined}
           unoptimized={!isOptimisableImage(src)}
           className="object-cover"
         />

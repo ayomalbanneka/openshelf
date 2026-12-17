@@ -1,21 +1,20 @@
 import { ImageResponse } from 'next/og';
 
-export const runtime = 'edge';
 export const alt = 'Resource preview';
 export const size = { width: 1200, height: 630 };
 export const contentType = 'image/png';
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000/api';
-const BASE_URL = process.env.NEXT_PUBLIC_APP_URL ?? 'https://openshelf.app';
 
-export default async function OGImage({ params }: { params: { slug: string } }) {
+export default async function OGImage({ params }: { params: Promise<{ slug: string }> }) {
+  const { slug } = await params;
   let title = 'OpenShelf Resource';
   let author = '';
   let type = '';
   let thumbnailUrl: string | null = null;
 
   try {
-    const res = await fetch(`${API_URL}/resources/${params.slug}`, {
+    const res = await fetch(`${API_URL}/resources/${slug}`, {
       next: { revalidate: 3600 },
     });
     if (res.ok) {
@@ -50,7 +49,6 @@ export default async function OGImage({ params }: { params: { slug: string } }) 
     >
       {/* Left: thumbnail */}
       {thumbnailUrl && (
-        // eslint-disable-next-line @next/next/no-img-element
         <img src={thumbnailUrl} alt="" style={{ width: 280, height: '100%', objectFit: 'cover' }} />
       )}
 

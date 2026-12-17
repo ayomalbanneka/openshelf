@@ -382,7 +382,7 @@ const getMetricHistory = async (req, res, next) => {
 };
 
 // GET /metrics/storage — MinIO/R2 bucket usage
-const getStorageMetrics_ = async (req, res, next) => {
+const getStorageMetrics_ = async (req, res, _next) => {
   try {
     const data = await getStorageMetrics();
     res.json(data);

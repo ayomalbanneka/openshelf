@@ -18,6 +18,10 @@ const ui = Atkinson_Hyperlegible_Next({
   subsets: ['latin'],
   variable: '--font-ui',
   display: 'swap',
+  // Next has no size-adjust metrics for this font and warns on every request
+  // if it tries to build a fallback; name the fallback stack ourselves.
+  adjustFontFallback: false,
+  fallback: ['ui-sans-serif', 'system-ui', 'Segoe UI', 'Roboto', 'Arial', 'sans-serif'],
 });
 
 // Headings and resource titles.

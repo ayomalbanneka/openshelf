@@ -13,7 +13,7 @@ const THUMB_QUALITY = 80;
 const worker = new Worker(
   'thumbnail',
   async (job) => {
-    const { resourceId, buffer, originalName } = job.data;
+    const { resourceId, buffer } = job.data;
 
     // buffer arrives as a plain object after JSON serialisation — reconstruct it
     const fileBuffer = Buffer.from(buffer);
