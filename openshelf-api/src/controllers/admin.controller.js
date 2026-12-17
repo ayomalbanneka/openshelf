@@ -5,10 +5,12 @@ import * as notifSvc from '../services/notification.service.js';
 import { deleteFile } from '../services/storage.service.js';
 import * as staffService from '../services/staff.service.js';
 import { paginate, paginateMeta } from '../utils/pagination.js';
+import slugify from '../utils/slugify.js';
 import { audit } from '../utils/audit.js';
 import { s3, BUCKET, PUBLIC_URL } from '../config/storage.js';
 import { CopyObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { searchQueue } from '../queues/queues.js';
+import { isLevel, isLanguage } from '../services/taxonomy.service.js';
 
 const sanitizeBigInt = (value) => {
   if (typeof value === 'bigint') return Number(value);
@@ -450,16 +452,19 @@ const deleteClub = async (req, res, next) => {
 // ── Categories ───────────────────────────────────────────────
 const getCategories = async (req, res, next) => {
   try {
+    // Flat, in taxonomy order; the admin page builds the tree from parentId.
     const categories = await prisma.category.findMany({
-      orderBy: { name: 'asc' },
-      include: {
-        children: {
-          orderBy: { name: 'asc' },
-          include: { _count: { select: { resources: true } } },
-        },
-        _count: { select: { resources: true } },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      select: {
+        id: true,
+        name: true,
+        slug: true,
+        description: true,
+        parentId: true,
+        iscedCode: true,
+        aliases: true,
+        _count: { select: { resources: true, children: true } },
       },
-      where: { parentId: null },
     });
     res.json(categories);
   } catch (err) {
@@ -472,11 +477,10 @@ const createCategory = async (req, res, next) => {
     const { name, description, parentId } = req.body;
     if (!name?.trim()) return res.status(400).json({ message: 'Name is required' });
 
-    const slug = name
-      .trim()
-      .toLowerCase()
-      .replace(/\s+/g, '-')
-      .replace(/[^a-z0-9-]/g, '');
+    // "Biology" under Biology the field would clash with an existing slug.
+    let slug = slugify(name);
+    if (await prisma.category.findUnique({ where: { slug } }))
+      slug = `${slug}-${Date.now().toString(36)}`;
     const category = await prisma.category.create({
       data: { name: name.trim(), slug, description, parentId: parentId || null },
     });
@@ -497,8 +501,19 @@ const createCategory = async (req, res, next) => {
 
 const deleteCategory = async (req, res, next) => {
   try {
-    const category = await prisma.category.findUnique({ where: { id: req.params.id } });
+    const category = await prisma.category.findUnique({
+      where: { id: req.params.id },
+      include: { _count: { select: { resources: true, children: true } } },
+    });
     if (!category) return res.status(404).json({ message: 'Category not found' });
+    if (category._count.children > 0)
+      return res
+        .status(409)
+        .json({ message: `“${category.name}” has subjects under it. Delete or move those first.` });
+    if (category._count.resources > 0)
+      return res.status(409).json({
+        message: `“${category.name}” still has ${category._count.resources} resources. Move them to another subject first.`,
+      });
     await prisma.category.delete({ where: { id: req.params.id } });
 
     await audit({
@@ -724,10 +739,16 @@ const editResource = async (req, res, next) => {
       description,
       language,
       categoryId,
+      level,
+      curriculumId,
       publisher,
       publicationYear,
       pageCount,
     } = req.body;
+
+    if (level && !isLevel(level)) return res.status(400).json({ message: 'Unknown level' });
+    if (language && !isLanguage(language))
+      return res.status(400).json({ message: 'Unknown language' });
 
     const resource = await prisma.resource.findUnique({
       where: { id: req.params.id },
@@ -743,6 +764,8 @@ const editResource = async (req, res, next) => {
         ...(description !== undefined && { description }),
         ...(language !== undefined && { language }),
         ...(categoryId !== undefined && { categoryId }),
+        ...(level !== undefined && { level: level || null }),
+        ...(curriculumId !== undefined && { curriculumId: curriculumId || null }),
         ...(publisher !== undefined && { publisher }),
         ...(publicationYear !== undefined && { publicationYear: Number(publicationYear) }),
         ...(pageCount !== undefined && { pageCount: Number(pageCount) }),
@@ -753,8 +776,8 @@ const editResource = async (req, res, next) => {
       },
     });
 
-    // Update search index so changes are reflected immediately
-    await resourceService.updateIndex?.(updated);
+    // Re-index so search reflects the edit
+    await searchQueue.add('upsert', { type: 'UPSERT', resourceId: updated.id });
 
     await audit({
       actorId: req.user.id,

@@ -7,13 +7,14 @@ import upload from '../middleware/upload.js';
 import * as reviewController from '../controllers/review.controller.js';
 import * as resourceService from '../services/resource.service.js';
 import * as searchService from '../services/search.service.js';
+import { isLevel, isLanguage } from '../services/taxonomy.service.js';
 
 const router = Router();
 
 // Search endpoint
 router.get('/search', async (req, res, next) => {
   try {
-    const { q, type, language, page, limit } = req.query;
+    const { q, type, language, level, curriculum, category, page, limit } = req.query;
 
     if (!q || q.trim().length < 2) {
       return res.json({
@@ -30,6 +31,9 @@ router.get('/search', async (req, res, next) => {
         q,
         type,
         language,
+        level,
+        curriculum,
+        category,
         page: page || 1,
         limit: limit || 20,
       });
@@ -40,6 +44,9 @@ router.get('/search', async (req, res, next) => {
         search: q,
         type,
         language,
+        level,
+        curriculum,
+        category,
         page: page || 1,
         limit: limit || 20,
       });
@@ -54,6 +61,16 @@ router.get('/search', async (req, res, next) => {
 // Public Endpoints
 router.get('/', controller.list);
 router.get('/:slug', controller.getOne);
+
+// Level, curriculum and language must come from the taxonomy (GET /api/taxonomy).
+const taxonomyRules = [
+  body('language')
+    .optional({ values: 'falsy' })
+    .custom(isLanguage)
+    .withMessage('Choose a language from the list'),
+  body('level').optional({ values: 'falsy' }).custom(isLevel).withMessage('Unknown level'),
+  body('curriculumId').optional({ values: 'falsy' }).isString().trim(),
+];
 
 // Authenticated
 router.post(
@@ -80,12 +97,13 @@ router.post(
       .optional({ values: 'falsy' })
       .isIn(['PAST_PAPER', 'MODEL_PAPER', 'ASSIGNMENT', 'QUIZ'])
       .withMessage('Invalid exam type'),
+    ...taxonomyRules,
   ],
   validate,
   controller.create
 );
 
-router.patch('/:slug', authenticate, controller.update);
+router.patch('/:slug', authenticate, taxonomyRules, validate, controller.update);
 
 // Admin / Moderator only
 // Reviews

@@ -1,5 +1,28 @@
 import { getIndex, client, PRIMARY_KEY } from '../config/meilisearch.js';
 import { paginate, paginateMeta } from '../utils/pagination.js';
+import prisma from '../config/prisma.js';
+import { categoryPath, isLevel } from './taxonomy.service.js';
+
+/** Meilisearch filter values are quoted strings; keep slugs to safe characters. */
+const safeSlug = (v) => (typeof v === 'string' && /^[a-z0-9-]+$/.test(v) ? v : null);
+
+/** Resources with what toDocument needs, including each category's ancestor slugs. */
+const loadForIndex = async (where) => {
+  const resources = await prisma.resource.findMany({
+    where,
+    include: {
+      category: { select: { id: true, name: true, slug: true, aliases: true } },
+      curriculum: { select: { slug: true, name: true, shortName: true } },
+      tags: { include: { tag: true } },
+    },
+  });
+  const paths = new Map();
+  for (const r of resources) {
+    if (!paths.has(r.categoryId)) paths.set(r.categoryId, await categoryPath(r.categoryId));
+    r.categoryPath = paths.get(r.categoryId);
+  }
+  return resources;
+};
 
 const TASK_WAIT_OPTIONS = { timeout: 20000, interval: 100 };
 
@@ -33,6 +56,15 @@ const toDocument = (resource) => ({
   categoryId: resource.categoryId,
   categoryName: resource.category?.name || '',
   categorySlug: resource.category?.slug || '',
+  // Every slug from the top of the subject tree down, so a filter on
+  // "natural-sciences-and-mathematics" also finds Physics.
+  categoryPath: resource.categoryPath ?? [resource.category?.slug].filter(Boolean),
+  categoryAliases: resource.category?.aliases ?? [],
+  level: resource.level || null,
+  curriculumSlug: resource.curriculum?.slug || null,
+  curriculumName: resource.curriculum
+    ? `${resource.curriculum.name} ${resource.curriculum.shortName}`
+    : '',
   tags: resource.tags?.map((t) => t.tag.name) || [],
   createdAt: resource.createdAt?.toISOString?.() || resource.createdAt,
 });
@@ -60,13 +92,16 @@ const deleteResourceFromIndex = async (resourceId) => {
 };
 
 // Search using Meilisearch
-const search = async ({ q, type, language, page = 1, limit = 20 }) => {
+const search = async ({ q, type, language, level, curriculum, category, page = 1, limit = 20 }) => {
   const index = getIndex();
   const { page: safePage, limit: safeLimit, skip: offset, take } = paginate({ page, limit });
 
   const filters = ['isPublished = true'];
   if (type) filters.push(`type = "${type}"`);
   if (language) filters.push(`language = "${language}"`);
+  if (isLevel(level)) filters.push(`level = "${level}"`);
+  if (safeSlug(curriculum)) filters.push(`curriculumSlug = "${curriculum}"`);
+  if (safeSlug(category)) filters.push(`categoryPath = "${category}"`);
 
   const result = await index.search(q, {
     limit: take,
@@ -88,6 +123,8 @@ const search = async ({ q, type, language, page = 1, limit = 20 }) => {
       'viewCount',
       'categoryName',
       'categorySlug',
+      'level',
+      'curriculumSlug',
       'tags',
       'createdAt',
     ],
@@ -131,4 +168,4 @@ const bulkIndex = async (resources) => {
   }
 };
 
-export { updateResourceIndex, deleteResourceFromIndex, search, bulkIndex };
+export { updateResourceIndex, deleteResourceFromIndex, search, bulkIndex, loadForIndex };

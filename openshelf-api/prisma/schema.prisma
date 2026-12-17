@@ -130,20 +130,78 @@ model UserFollow {
 }
 
 model Category {
-  id          String     @id @default(cuid())
-  name        String
-  slug        String     @unique
-  description String?
-  coverUrl    String?
-  parentId    String?
-  createdAt   DateTime   @default(now())
-  updatedAt   DateTime   @updatedAt
-  parent      Category?  @relation("CategoryTree", fields: [parentId], references: [id])
-  children    Category[] @relation("CategoryTree")
-  resources   Resource[]
+  id           String              @id @default(cuid())
+  name         String
+  slug         String              @unique
+  description  String?
+  coverUrl     String?
+  parentId     String?
+  /// ISCED-F 2013 field code (e.g. "05", "0541") when the category is a field of education.
+  iscedCode    String?
+  sortOrder    Int                 @default(0)
+  /// Other names people search for, such as "Maths" or "Combined maths".
+  aliases      String[]            @default([])
+  /// Names in other interface languages, keyed by locale: { "si": "…", "ta": "…" }.
+  translations Json?
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  parent       Category?           @relation("CategoryTree", fields: [parentId], references: [id])
+  children     Category[]          @relation("CategoryTree")
+  resources    Resource[]
+  curricula    CurriculumSubject[]
 
   @@index([slug])
+  @@index([parentId])
   @@map("categories")
+}
+
+/// Education levels, after ISCED 2011. Level 3 is split into the two school
+/// exams most students sit: O/L-type (grades 10–11) and A/L-type (12–13).
+enum EducationLevel {
+  PRIMARY
+  LOWER_SECONDARY
+  UPPER_SECONDARY
+  PRE_UNIVERSITY
+  VOCATIONAL
+  UNDERGRADUATE
+  POSTGRADUATE
+  GENERAL
+}
+
+/// An exam board, qualification or national curriculum (GCE O/L, Cambridge IGCSE, IB DP…).
+model Curriculum {
+  id           String              @id @default(cuid())
+  slug         String              @unique
+  name         String
+  shortName    String
+  awardingBody String?
+  /// ISO 3166-1 alpha-2 code; null for international qualifications.
+  country      String?
+  /// Shown when country is null, e.g. "International" or "West Africa".
+  region       String?
+  levels       EducationLevel[]
+  translations Json?
+  sortOrder    Int                 @default(0)
+  isActive     Boolean             @default(true)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  subjects     CurriculumSubject[]
+  resources    Resource[]
+
+  @@index([country])
+  @@map("curricula")
+}
+
+/// Which subjects a curriculum offers, so pickers can list them first.
+model CurriculumSubject {
+  curriculumId String
+  categoryId   String
+  curriculum   Curriculum @relation(fields: [curriculumId], references: [id], onDelete: Cascade)
+  category     Category   @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@id([curriculumId, categoryId])
+  @@index([categoryId])
+  @@map("curriculum_subjects")
 }
 
 model Resource {
@@ -172,6 +230,8 @@ model Resource {
   downloadCount    Int                      @default(0)
   uploadedById     String
   categoryId       String
+  level            EducationLevel?
+  curriculumId     String?
   createdAt        DateTime                 @default(now())
   updatedAt        DateTime                 @updatedAt
   search_vector    Unsupported("tsvector")? @default(dbgenerated("(((setweight(to_tsvector('english'::regconfig, COALESCE(title, ''::text)), 'A'::\"char\") || setweight(to_tsvector('english'::regconfig, COALESCE(author, ''::text)), 'B'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(description, ''::text)), 'C'::\"char\")) || setweight(to_tsvector('english'::regconfig, COALESCE(publisher, ''::text)), 'D'::\"char\"))"))
@@ -184,6 +244,7 @@ model Resource {
   readingProgress  ReadingProgress[]
   tags             ResourceTag[]
   category         Category                 @relation(fields: [categoryId], references: [id])
+  curriculum       Curriculum?              @relation(fields: [curriculumId], references: [id], onDelete: SetNull)
   uploadedBy       User                     @relation(fields: [uploadedById], references: [id])
   reviews          Review[]
   reports          Report[]
@@ -194,6 +255,8 @@ model Resource {
   @@index([uploadedById])
   @@index([isPublished])
   @@index([language])
+  @@index([level])
+  @@index([curriculumId])
   @@index([search_vector], type: Gin)
   @@map("resources")
 }

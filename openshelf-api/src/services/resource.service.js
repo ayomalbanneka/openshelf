@@ -12,6 +12,7 @@ import {
   scanQueue,
 } from '../queues/queues.js';
 import * as badgeService from './badge.service.js';
+import { categorySubtreeIds, categoryIn, isLevel } from './taxonomy.service.js';
 
 // List
 // Sort orders for the standard (non-search) path. Search results stay ranked by relevance.
@@ -22,10 +23,17 @@ const SORTS = {
   title: { title: 'asc' },
 };
 
+// Fields the catalogue shows for level and curriculum.
+const CURRICULUM_SELECT = {
+  select: { id: true, slug: true, name: true, shortName: true, translations: true },
+};
+
 const list = async ({
   type,
   category,
   language,
+  level,
+  curriculum,
   search,
   sort,
   subject,
@@ -35,6 +43,14 @@ const list = async ({
 }) => {
   const { page: safePage, limit: safeLimit, skip, take } = paginate({ page, limit });
 
+  // A subject area includes everything filed under it: "Natural sciences"
+  // finds Physics, and "Mathematics" finds Combined mathematics.
+  const categoryIds = category ? await categorySubtreeIds(String(category)) : null;
+  if (categoryIds && categoryIds.length === 0) {
+    return { data: [], meta: paginateMeta(0, safePage, safeLimit) };
+  }
+  const safeLevel = isLevel(level) ? level : undefined;
+
   // ── Full-text search path
   if (search && search.trim().length > 0) {
     const term = search.trim();
@@ -42,8 +58,10 @@ const list = async ({
     // Build optional filter fragments
     const typeFilter = type ? Prisma.sql`AND r.type::text = ${type}` : Prisma.empty;
     const langFilter = language ? Prisma.sql`AND r.language = ${language}` : Prisma.empty;
-    const categoryFilter = category
-      ? Prisma.sql`AND r."categoryId" = (SELECT id FROM categories WHERE slug = ${category} LIMIT 1)`
+    const categoryFilter = categoryIds ? Prisma.sql`AND ${categoryIn(categoryIds)}` : Prisma.empty;
+    const levelFilter = safeLevel ? Prisma.sql`AND r.level::text = ${safeLevel}` : Prisma.empty;
+    const curriculumFilter = curriculum
+      ? Prisma.sql`AND r."curriculumId" = (SELECT id FROM curricula WHERE slug = ${String(curriculum)} LIMIT 1)`
       : Prisma.empty;
 
     // Use raw SQL for full-text search with ranking
@@ -82,6 +100,8 @@ const list = async ({
           ${typeFilter}
           ${langFilter}
           ${categoryFilter}
+          ${levelFilter}
+          ${curriculumFilter}
         ORDER BY rank DESC
         LIMIT ${take}
         OFFSET ${skip}`;
@@ -95,6 +115,8 @@ const list = async ({
         ${typeFilter}
         ${langFilter}
         ${categoryFilter}
+        ${levelFilter}
+        ${curriculumFilter}
     `;
 
     const total = Number(countResult[0]?.total ?? 0);
@@ -105,8 +127,10 @@ const list = async ({
       where: { id: { in: ids } },
       include: {
         category: { select: { id: true, name: true, slug: true } },
+        curriculum: CURRICULUM_SELECT,
         uploadedBy: { select: { id: true, name: true } },
         tags: { include: { tag: true } },
+        examPaper: { select: { subject: true, year: true, grade: true, examType: true } },
         _count: { select: { reviews: true, bookmarks: true } },
       },
     });
@@ -132,7 +156,9 @@ const list = async ({
     isPublished: true,
     ...(type && { type }),
     ...(language && { language }),
-    ...(category && { category: { slug: category } }),
+    ...(categoryIds && { categoryId: { in: categoryIds } }),
+    ...(safeLevel && { level: safeLevel }),
+    ...(curriculum && { curriculum: { slug: String(curriculum) } }),
     ...(Object.keys(examFilter).length > 0 && { examPaper: { is: examFilter } }),
   };
 
@@ -144,6 +170,7 @@ const list = async ({
       orderBy: [SORTS[sort] ?? SORTS.newest, { id: 'asc' }],
       include: {
         category: { select: { id: true, name: true, slug: true } },
+        curriculum: CURRICULUM_SELECT,
         uploadedBy: { select: { id: true, name: true } },
         tags: { include: { tag: true } },
         examPaper: { select: { subject: true, year: true, grade: true, examType: true } },
@@ -164,7 +191,10 @@ const getOne = async (slug) => {
   const resource = await prisma.resource.findUnique({
     where: { slug },
     include: {
-      category: true,
+      category: {
+        include: { parent: { select: { id: true, name: true, slug: true, translations: true } } },
+      },
+      curriculum: CURRICULUM_SELECT,
       uploadedBy: { select: { id: true, name: true, avatarUrl: true } },
       tags: { include: { tag: true } },
       examPaper: true,
@@ -204,6 +234,8 @@ const create = async (data, files, userId) => {
     edition,
     publicationYear,
     categoryId,
+    level,
+    curriculumId,
     tagIds = [],
     lessons,
     examSubject,
@@ -280,6 +312,8 @@ const create = async (data, files, userId) => {
       edition,
       uploadedById: userId,
       categoryId,
+      level: level || null,
+      curriculumId: curriculumId || null,
       isPublished: false,
       examPaper:
         type === 'EXAM_PAPER' && examSubject && examYear
@@ -299,6 +333,7 @@ const create = async (data, files, userId) => {
     },
     include: {
       category: { select: { id: true, name: true, slug: true } },
+      curriculum: CURRICULUM_SELECT,
       uploadedBy: { select: { id: true, name: true } },
       tags: { include: { tag: true } },
     },
@@ -389,6 +424,8 @@ const update = async (slug, data, requestingUser) => {
     description,
     language,
     categoryId,
+    level,
+    curriculumId,
     author,
     publisher,
     isbn,
@@ -403,6 +440,9 @@ const update = async (slug, data, requestingUser) => {
       description,
       language,
       categoryId,
+      // An empty string clears the field; leaving it out keeps the current value.
+      ...(level !== undefined && { level: level || null }),
+      ...(curriculumId !== undefined && { curriculumId: curriculumId || null }),
       author,
       publisher,
       isbn,
@@ -411,6 +451,7 @@ const update = async (slug, data, requestingUser) => {
     },
   });
 
+  await searchQueue.add('upsert', { type: 'UPSERT', resourceId: updated.id });
   return updated;
 };
 

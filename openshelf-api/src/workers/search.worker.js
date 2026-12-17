@@ -1,7 +1,6 @@
 import { Worker } from 'bullmq';
 import redis from '../config/redis.js';
 import * as searchService from '../services/search.service.js';
-import prisma from '../config/prisma.js';
 
 const worker = new Worker(
   'search',
@@ -10,13 +9,7 @@ const worker = new Worker(
 
     switch (type) {
       case 'UPSERT': {
-        const resource = await prisma.resource.findUnique({
-          where: { id: resourceId },
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            tags: { include: { tag: true } },
-          },
-        });
+        const [resource] = await searchService.loadForIndex({ id: resourceId });
         if (resource) await searchService.updateResourceIndex(resource);
         break;
       }

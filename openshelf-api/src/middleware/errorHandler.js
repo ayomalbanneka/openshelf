@@ -22,6 +22,11 @@ const errorHandler = (err, req, res, _next) => {
     return res.status(409).json({ message: 'A record with this value already exists' });
   }
 
+  // Prisma foreign key: a linked id that doesn't exist, or a row still in use
+  if (err.code === 'P2003') {
+    return res.status(400).json({ message: 'A linked record is missing or still in use' });
+  }
+
   // Prisma record not found
   if (err.code === 'P2025') {
     return res.status(404).json({ message: 'Record not found' });

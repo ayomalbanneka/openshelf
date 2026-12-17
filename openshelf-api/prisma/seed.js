@@ -2,6 +2,7 @@ import 'dotenv/config';
 import { PrismaClient } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { seedTaxonomy } from './seed-taxonomy.js';
 
 const adapter = new PrismaPg({ connectionString: process.env.DATABASE_URL });
 const prisma = new PrismaClient({ adapter });
@@ -24,7 +25,7 @@ async function main() {
     update: {},
     create: {
       name: 'Admin',
-      email: 'admin@openself.dev',
+      email: 'admin@openshelf.dev',
       passwordHash: await bcrypt.hash(adminPassword, 12),
       role: 'ADMIN',
       country: 'LK',
@@ -36,7 +37,7 @@ async function main() {
     update: {},
     create: {
       name: 'Demo User',
-      email: 'demo@openself.dev',
+      email: 'demo@openshelf.dev',
       passwordHash: await bcrypt.hash(demoPassword, 12),
       role: 'USER',
       bio: 'A curious reader from Sri Lanka.',
@@ -44,35 +45,19 @@ async function main() {
     },
   });
 
-  // Categories
-  const fiction = await prisma.category.upsert({
-    where: { slug: 'fiction' },
-    update: {},
-    create: {
-      name: 'Fiction',
-      slug: 'fiction',
-      description: 'Novels, short stories and literary works',
-    },
-  });
-
-  const academic = await prisma.category.upsert({
+  // Subject areas, curricula and the subjects each exam offers.
+  // "academic" predates the subject tree; it stays so older resources keep their category.
+  const ACADEMIC_NAMES = { si: 'ශාස්ත්‍රීය', ta: 'கல்விசார்' };
+  const categoryIds = await seedTaxonomy(prisma);
+  await prisma.category.upsert({
     where: { slug: 'academic' },
-    update: {},
+    update: { translations: ACADEMIC_NAMES },
     create: {
       name: 'Academic',
       slug: 'academic',
       description: 'Textbooks, research papers and courses',
-    },
-  });
-
-  // Child category
-  await prisma.category.upsert({
-    where: { slug: 'mathematics' },
-    update: {},
-    create: {
-      name: 'Mathematics',
-      slug: 'mathematics',
-      parentId: academic.id,
+      sortOrder: 100,
+      translations: ACADEMIC_NAMES,
     },
   });
 
@@ -96,7 +81,7 @@ async function main() {
       description: 'A comprehensive guide to algorithms and data structures.',
       type: 'BOOK',
       language: 'en',
-      fileUrl: 'https://storage.openself.dev/books/intro-algorithms.pdf',
+      fileUrl: 'https://storage.openshelf.dev/books/intro-algorithms.pdf',
       pageCount: 1292,
       author: 'Thomas H. Cormen',
       publisher: 'MIT Press',
@@ -104,7 +89,8 @@ async function main() {
       isPublished: true,
       publishedAt: new Date(),
       uploadedById: admin.id,
-      categoryId: academic.id,
+      categoryId: categoryIds.get('computer-science'),
+      level: 'UNDERGRADUATE',
     },
   });
 
@@ -135,8 +121,8 @@ async function main() {
   });
 
   console.log('Seed complete.');
-  console.log('  Admin →  admin@openself.dev / admin1234');
-  console.log('  User  →  demo@openself.dev  / demo1234');
+  console.log('  Admin →  admin@openshelf.dev (password from SEED_ADMIN_PASSWORD)');
+  console.log('  User  →  demo@openshelf.dev  (password from SEED_DEMO_PASSWORD)');
 }
 
 main()

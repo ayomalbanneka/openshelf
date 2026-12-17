@@ -1,7 +1,7 @@
 import 'dotenv/config';
 
 import prisma from '../config/prisma.js';
-import { bulkIndex } from '../services/search.service.js';
+import { bulkIndex, loadForIndex } from '../services/search.service.js';
 import { configureIndex } from '../config/meilisearch.js';
 
 async function main() {
@@ -9,13 +9,7 @@ async function main() {
   await configureIndex();
 
   console.log('Fetching resources from database...');
-  const resources = await prisma.resource.findMany({
-    where: { isPublished: true },
-    include: {
-      category: { select: { id: true, name: true, slug: true } },
-      tags: { include: { tag: true } },
-    },
-  });
+  const resources = await loadForIndex({ isPublished: true });
 
   console.log(`Indexing ${resources.length} resources...`);
   await bulkIndex(resources);

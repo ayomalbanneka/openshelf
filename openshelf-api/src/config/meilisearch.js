@@ -50,13 +50,29 @@ const configureIndex = async () => {
 
     // Fields that can be reachable
     await waitForTaskSuccess(
-      await index.updateSearchableAttributes(['title', 'description', 'publisher', 'tags']),
+      await index.updateSearchableAttributes([
+        'title',
+        'description',
+        'publisher',
+        'tags',
+        'categoryName',
+        'categoryAliases',
+        'curriculumName',
+      ]),
       'Update searchable attributes'
     );
 
     // Fields that can be used to filter results
     await waitForTaskSuccess(
-      await index.updateFilterableAttributes(['type', 'language', 'categorySlug', 'isPublished']),
+      await index.updateFilterableAttributes([
+        'type',
+        'language',
+        'categorySlug',
+        'categoryPath',
+        'level',
+        'curriculumSlug',
+        'isPublished',
+      ]),
       'Update filterable attributes'
     );
 
