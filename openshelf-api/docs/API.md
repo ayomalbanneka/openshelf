@@ -109,7 +109,7 @@ Resources are classified on three axes, plus language. The source data lives in 
 
 **Curriculum** (`Resource.curriculumId`, table `Curriculum`): 53 exams and programmes, for example `lk-gce-ol`, `lk-gce-al`, `cambridge-igcse`, `cambridge-a-level`, `ib-dp`, `in-cbse`. Each lists the levels it covers. The Sri Lankan exams also list the subjects they offer (`CurriculumSubject`), which the upload form uses to narrow the subject picker.
 
-**Subject** (`Resource.categoryId`, table `Category`): a three-level tree of 280 nodes based on ISCED-F 2013. Broad field (`ict`) → detailed field (`software-and-applications-development`) → subject (`computer-science`). Each node may have `iscedCode`, `aliases` (searchable alternative names, e.g. "CS") and `translations`. Filtering by a node includes everything under it.
+**Subject** (`Resource.categoryId`, table `Category`): a three-level tree of 279 nodes based on ISCED-F 2013 (databases seeded before the taxonomy also keep the old `academic` category, so `GET /api/taxonomy` may return 280). Broad field (`ict`) → detailed field (`software-and-applications-development`) → subject (`computer-science`). Each node may have `iscedCode`, `aliases` (searchable alternative names, e.g. "CS") and `translations`. Filtering by a node includes everything under it.
 
 **Language** (`Resource.language`): one of 86 codes, ISO 639-1 plus `fil` (Filipino) and `mul` (multiple languages).
 

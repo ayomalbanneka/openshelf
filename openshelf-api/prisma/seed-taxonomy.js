@@ -7,7 +7,7 @@
  */
 import 'dotenv/config';
 import { fileURLToPath } from 'node:url';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { CURRICULA, CURRICULUM_SUBJECTS, flattenTree } from '../src/data/taxonomy.js';
 
@@ -16,7 +16,24 @@ const translationsOf = (item) => {
   return Object.keys(t).length ? t : undefined;
 };
 
+/**
+ * The generated client must come from the current schema. After pulling the
+ * taxonomy changes without `npm run db:generate`, Prisma fails with a puzzling
+ * "Unknown argument `parentId`". Say what's actually wrong instead.
+ */
+function assertClientIsCurrent() {
+  const fields = Prisma.CategoryScalarFieldEnum ?? {};
+  if (!('iscedCode' in fields) || !Prisma.CurriculumScalarFieldEnum) {
+    throw new Error(
+      'The Prisma client is older than prisma/schema.prisma. Stop the dev server, then run ' +
+        '`npm run db:generate` (and `npm run db:migrate` if the taxonomy migration is not applied yet), ' +
+        'and seed again.'
+    );
+  }
+}
+
 export async function seedTaxonomy(prisma) {
+  assertClientIsCurrent();
   const nodes = flattenTree();
   const idBySlug = new Map();
 

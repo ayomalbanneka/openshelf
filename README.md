@@ -33,7 +33,7 @@ OpenShelf is a full-stack open-source platform that lets contributors upload and
 **Key capabilities at a glance:**
 
 - Upload books, courses, documents, exam papers, and audio files
-- Resources classified by education level, curriculum or exam (Sri Lankan O/L and A/L, Cambridge, IB, CBSE and 49 more) and subject, using a 280-node subject tree based on UNESCO's ISCED-F
+- Resources classified by education level, curriculum or exam (Sri Lankan O/L and A/L, Cambridge, IB, CBSE and 49 more) and subject, using a 279-node subject tree based on UNESCO's ISCED-F
 - Resources in any of 86 languages; the interface itself in English, Sinhala and Tamil
 - Full-text search powered by Meilisearch with a PostgreSQL `tsvector` fallback
 - Reading clubs with threaded discussions
@@ -209,10 +209,11 @@ npm run dev             # Start the API in dev mode (nodemon)
 
 `db:seed` refuses to run until `SEED_ADMIN_PASSWORD` and `SEED_DEMO_PASSWORD` are set in `.env`. It creates `admin@openshelf.dev` and `demo@openshelf.dev` with those passwords. Staff sign in at `/admin/login`, which emails a one-time code, so `RESEND_API_KEY` needs to work too.
 
-Already have a database from before the taxonomy existed? Run the migrations, then load just the subjects and curricula:
+Already have a database from before the taxonomy existed? Stop the dev server, then apply the migration, rebuild the Prisma client and load the subjects and curricula:
 
 ```bash
-npx prisma migrate deploy
+npm run db:migrate         # applies the add_education_taxonomy migration
+npm run db:generate        # rebuilds the Prisma client; skipping this gives "Unknown argument `parentId`"
 npm run db:seed:taxonomy   # safe to re-run; upserts by slug and leaves admin-made categories alone
 npm run search:sync        # re-index so search knows the new subject names
 ```
@@ -403,7 +404,7 @@ OpenShelf is for school students sitting O/L and A/L (and their equivalents else
 |---|---|---|
 | Level | `Resource.level` (enum) | `PRIMARY`, `LOWER_SECONDARY`, `UPPER_SECONDARY` (O/L, GCSE, IGCSE), `PRE_UNIVERSITY` (A/L, A Level, IB Diploma), `UNDERGRADUATE`, `POSTGRADUATE`, `PROFESSIONAL`, `GENERAL`. Based on ISCED 2011. |
 | Curriculum | `Resource.curriculumId` | 53 exams and programmes: 4 Sri Lankan, 12 international boards (Cambridge, IB, Edexcel and others), and national systems from India, Pakistan, Bangladesh, Nepal, Singapore, Malaysia, East and West Africa, Europe, East Asia, the US, Australia and New Zealand. Optional. |
-| Subject | `Resource.categoryId` | Broad field → detailed field → subject, 280 nodes, based on ISCED-F 2013. Filtering by a field includes every subject under it. |
+| Subject | `Resource.categoryId` | Broad field → detailed field → subject, 279 nodes, based on ISCED-F 2013. Databases seeded before the taxonomy also keep the old "Academic" category. Filtering by a field includes every subject under it. |
 
 Language is a fourth filter: 86 codes (ISO 639-1 plus `fil` and `mul`).
 
