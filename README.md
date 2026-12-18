@@ -14,6 +14,8 @@
   <a href="#-getting-started">Getting Started</a> ·
   <a href="#-environment-variables">Environment Variables</a> ·
   <a href="#%EF%B8%8F-database">Database</a> ·
+  <a href="#-subjects-levels-and-curricula">Taxonomy</a> ·
+  <a href="#-interface-languages">Languages</a> ·
   <a href="#-background-workers">Workers</a> ·
   <a href="#-api-reference">API Reference</a> ·
   <a href="#-admin-dashboard">Admin Dashboard</a> ·
@@ -31,6 +33,8 @@ OpenShelf is a full-stack open-source platform that lets contributors upload and
 **Key capabilities at a glance:**
 
 - Upload books, courses, documents, exam papers, and audio files
+- Resources classified by education level, curriculum or exam (Sri Lankan O/L and A/L, Cambridge, IB, CBSE and 49 more) and subject, using a 280-node subject tree based on UNESCO's ISCED-F
+- Resources in any of 86 languages; the interface itself in English, Sinhala and Tamil
 - Full-text search powered by Meilisearch with a PostgreSQL `tsvector` fallback
 - Reading clubs with threaded discussions
 - Personal reading lists, bookmarks, and progress tracking
@@ -61,6 +65,7 @@ OpenShelf is a full-stack open-source platform that lets contributors upload and
 | Toasts | goey-toast |
 | Icons | Lucide React |
 | Theming | next-themes |
+| Translations | next-intl (English, Sinhala, Tamil) |
 
 ### Backend (`openshelf-api`)
 
@@ -93,11 +98,15 @@ openshelf-api/                  # Express REST API
 ├── prisma/
 │   ├── migrations/             # All Prisma migration files
 │   ├── schema.prisma           # 20+ model Prisma schema
-│   └── seed.js                 # Seed script for development data
+│   ├── seed.js                 # Seed script for development data (calls seed-taxonomy.js)
+│   └── seed-taxonomy.js        # Subjects, curricula and curriculum subjects
+├── docs/
+│   └── API.md                  # Full endpoint reference
 ├── src/
 │   ├── app.js                  # Express app bootstrap
 │   ├── config/                 # Service configs (Prisma, MinIO, Meilisearch, Redis, Passport, badges)
 │   ├── controllers/            # Route handler logic
+│   ├── data/                   # Taxonomy source: subject tree, curricula, languages, Sinhala/Tamil names
 │   ├── jobs/                   # Scheduled jobs (metric snapshots, badge sweeps)
 │   ├── middleware/             # Auth, CSRF, error handling, rate limiting, upload, validation
 │   ├── queues/                 # BullMQ queue definitions
@@ -112,6 +121,7 @@ openshelf-api/                  # Express REST API
 └── package.json
 
 openshelf-web/                  # Next.js frontend
+├── messages/                   # Interface strings: en.json, si.json, ta.json
 ├── public/                     # Static assets
 ├── src/
 │   ├── app/
@@ -132,6 +142,7 @@ openshelf-web/                  # Next.js frontend
 │   │   ├── support/            # Support / pricing page
 │   │   └── ui/                 # Shared UI (Pagination, Toaster)
 │   ├── hooks/                  # Custom React hooks
+│   ├── i18n/                   # Locale list and per-request locale detection
 │   ├── lib/                    # API client, server API helpers, error handling, HIBP, utils
 │   ├── store/                  # Zustand auth store
 │   └── types/                  # Shared TypeScript types
@@ -192,8 +203,18 @@ cp .env.example .env
 
 npm run db:migrate      # Run all Prisma migrations
 npm run db:generate     # Generate the Prisma client
-npm run db:seed         # Seed the database with demo data
+npm run db:seed         # Seed demo users, resources and the full taxonomy
 npm run dev             # Start the API in dev mode (nodemon)
+```
+
+`db:seed` refuses to run until `SEED_ADMIN_PASSWORD` and `SEED_DEMO_PASSWORD` are set in `.env`. It creates `admin@openshelf.dev` and `demo@openshelf.dev` with those passwords. Staff sign in at `/admin/login`, which emails a one-time code, so `RESEND_API_KEY` needs to work too.
+
+Already have a database from before the taxonomy existed? Run the migrations, then load just the subjects and curricula:
+
+```bash
+npx prisma migrate deploy
+npm run db:seed:taxonomy   # safe to re-run; upserts by slug and leaves admin-made categories alone
+npm run search:sync        # re-index so search knows the new subject names
 ```
 
 The API will be available at `http://localhost:4000`.
@@ -293,6 +314,10 @@ ALERT_MEMORY_PCT=85
 ALERT_DB_LATENCY_MS=500
 ALERT_COOLDOWN_MINUTES=30
 ALERT_RECIPIENT_EMAILS=admin@yourdomain.com
+
+# Prometheus scrape token (GET /metrics/prometheus, header x-metrics-token).
+# Always set it: when empty the endpoint is public.
+METRICS_TOKEN=
 ```
 
 ### Frontend — `openshelf-web/.env.local`
@@ -320,8 +345,10 @@ The Prisma schema defines 20+ models. The main ones are:
 | Model | Description |
 |---|---|
 | `User` | Platform accounts. Supports local auth and OAuth (Google, GitHub). Roles: `USER`, `MODERATOR`, `ADMIN`. |
-| `Resource` | The core content model. Types: `BOOK`, `COURSE`, `EXAM_PAPER`, `DOCUMENT`, `AUDIO`. Includes a `tsvector` column for PostgreSQL full-text search. |
-| `Category` | Self-referencing tree (parent/child categories). |
+| `Resource` | The core content model. Types: `BOOK`, `COURSE`, `EXAM_PAPER`, `DOCUMENT`, `AUDIO`. Carries `level`, `curriculumId`, `categoryId` and `language`, plus a `tsvector` column for PostgreSQL full-text search. |
+| `Category` | The subject tree (three levels, ISCED-F 2013), with `iscedCode`, search `aliases` and Sinhala/Tamil `translations`. |
+| `Curriculum` | An exam or programme (GCE A/L, Cambridge IGCSE, IB DP…) with the levels it covers. |
+| `CurriculumSubject` | Which subjects a curriculum offers. Filled in for the Sri Lankan exams. |
 | `Tag` / `ResourceTag` | Many-to-many tag system. |
 | `Lesson` | Ordered lessons belonging to a `COURSE` resource. |
 | `ExamPaper` | Metadata extension for `EXAM_PAPER` resources (subject, year, grade, institution). |
@@ -368,6 +395,32 @@ npx prisma migrate dev --name describe_your_change
 
 ---
 
+## 🎓 Subjects, levels and curricula
+
+OpenShelf is for school students sitting O/L and A/L (and their equivalents elsewhere) as much as for university students, so every resource is classified three ways:
+
+| Axis | Field | Values |
+|---|---|---|
+| Level | `Resource.level` (enum) | `PRIMARY`, `LOWER_SECONDARY`, `UPPER_SECONDARY` (O/L, GCSE, IGCSE), `PRE_UNIVERSITY` (A/L, A Level, IB Diploma), `UNDERGRADUATE`, `POSTGRADUATE`, `PROFESSIONAL`, `GENERAL`. Based on ISCED 2011. |
+| Curriculum | `Resource.curriculumId` | 53 exams and programmes: 4 Sri Lankan, 12 international boards (Cambridge, IB, Edexcel and others), and national systems from India, Pakistan, Bangladesh, Nepal, Singapore, Malaysia, East and West Africa, Europe, East Asia, the US, Australia and New Zealand. Optional. |
+| Subject | `Resource.categoryId` | Broad field → detailed field → subject, 280 nodes, based on ISCED-F 2013. Filtering by a field includes every subject under it. |
+
+Language is a fourth filter: 86 codes (ISO 639-1 plus `fil` and `mul`).
+
+The data lives in `openshelf-api/src/data/` and is the single source for the database seed, the API's validation and the web app's pickers. `GET /api/taxonomy` returns all of it in one response. To add a subject or curriculum, edit `taxonomy.js` (and `taxonomy-i18n.js` for the Sinhala and Tamil names), then run `npm run db:seed:taxonomy`.
+
+---
+
+## 🌐 Interface languages
+
+The web app's interface is translated into English, Sinhala and Tamil with `next-intl`. Strings live in `openshelf-web/messages/{en,si,ta}.json`; a key missing from Sinhala or Tamil falls back to English instead of showing the key.
+
+The language is chosen per request: the `NEXT_LOCALE` cookie (set by the switcher in the top bar) wins, then the browser's `Accept-Language` if it starts with `si` or `ta`, then English. There are no locale prefixes in URLs.
+
+Subject, level and curriculum names come translated from the API (`translations.si`, `translations.ta`). Resource content itself is never translated; that is what the resource `language` field is for.
+
+---
+
 ## ⚙️ Background Workers
 
 The API runs five BullMQ workers, all backed by Redis. They start automatically when `NODE_ENV !== 'test'`.
@@ -391,133 +444,25 @@ The API runs five BullMQ workers, all backed by Redis. They start automatically 
 
 ## 📡 API Reference
 
-All endpoints are prefixed with `/api`. Every mutating endpoint requires a valid `x-csrf-token` header — fetch a token first from `GET /api/csrf-token`.
+The full reference, with every route, body field, status code and role, is in [`openshelf-api/docs/API.md`](openshelf-api/docs/API.md). The short version:
 
-### Authentication
+- Everything is under `/api`, except `/health` and `/metrics/*`.
+- Sessions are httpOnly cookies (`access_token` for 15 minutes, `refresh_token` for 30 days). `Authorization: Bearer` works for clients without cookies.
+- `POST`, `PUT`, `PATCH` and `DELETE` need an `x-csrf-token` header from `GET /api/csrf-token`. The token is tied to the session, so fetch a new one after signing in or out.
+- Resources and clubs are addressed by slug (`/api/resources/introduction-to-algorithms`); most other records by ID.
+- Lists return `{ data, meta: { total, page, limit, pages } }`, with `limit` capped at 100.
+- Field validation errors are `422` with `{ errors: [{ field, message }] }`; everything else is `{ message }`.
 
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/auth/register` | — | Register a new user account |
-| `POST` | `/api/auth/login` | — | Log in (returns access + refresh tokens as HttpOnly cookies) |
-| `POST` | `/api/auth/logout` | ✓ | Revoke the current refresh token |
-| `POST` | `/api/auth/refresh` | — | Exchange a valid refresh token for a new access token |
-| `POST` | `/api/auth/verify-email` | ✓ | Verify email with a 6-digit OTP code |
-| `POST` | `/api/auth/resend-code` | ✓ | Resend the email verification code |
-| `POST` | `/api/auth/forgot-password` | — | Request a password reset code |
-| `POST` | `/api/auth/reset-password` | — | Reset password using the 6-digit code |
-| `POST` | `/api/auth/admin/login` | — | Step 1 of admin login (password check) |
-| `POST` | `/api/auth/admin/verify` | — | Step 2 of admin login (email OTP) |
-| `GET` | `/api/auth/google` | — | Initiate Google OAuth flow |
-| `GET` | `/api/auth/google/callback` | — | Google OAuth callback |
-| `GET` | `/api/auth/github` | — | Initiate GitHub OAuth flow |
-| `GET` | `/api/auth/github/callback` | — | GitHub OAuth callback |
-
-### Resources
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/resources` | — | List published resources (filterable by type, category, language, tags, sort) |
-| `GET` | `/api/resources/search` | — | Full-text search (Meilisearch with PostgreSQL fallback) |
-| `GET` | `/api/resources/:slug` | — | Get a single resource by slug |
-| `POST` | `/api/resources` | ✓ | Upload a new resource (multipart/form-data) |
-| `PUT` | `/api/resources/:id` | ✓ | Update own resource metadata |
-| `DELETE` | `/api/resources/:id` | ✓ | Delete own resource |
-| `POST` | `/api/resources/:id/reviews` | ✓ | Submit a star rating and review |
-| `PUT` | `/api/resources/:id/reviews` | ✓ | Update own review |
-| `DELETE` | `/api/resources/:id/reviews` | ✓ | Delete own review |
-
-### Users
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/users/me` | ✓ | Get the authenticated user's profile |
-| `PATCH` | `/api/users/me` | ✓ | Update profile (name, bio, avatar, country, language, website) |
-| `PATCH` | `/api/users/me/password` | ✓ | Change password |
-| `GET` | `/api/users/:id` | — | Get a public user profile |
-| `POST` | `/api/users/:id/follow` | ✓ | Follow a user |
-| `DELETE` | `/api/users/:id/follow` | ✓ | Unfollow a user |
-| `GET` | `/api/users/:id/resources` | — | List a user's uploaded resources |
-
-### Reading Lists
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/lists` | ✓ | Get the authenticated user's reading lists |
-| `POST` | `/api/lists` | ✓ | Create a new reading list |
-| `PUT` | `/api/lists/:id` | ✓ | Update a reading list |
-| `DELETE` | `/api/lists/:id` | ✓ | Delete a reading list |
-| `POST` | `/api/lists/:id/items` | ✓ | Add a resource to a list |
-| `DELETE` | `/api/lists/:id/items/:resourceId` | ✓ | Remove a resource from a list |
-
-### Progress & Bookmarks
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/progress` | ✓ | Get all reading progress for the authenticated user |
-| `PUT` | `/api/progress/:resourceId` | ✓ | Update reading progress for a resource |
-| `POST` | `/api/resources/:id/bookmark` | ✓ | Bookmark a resource |
-| `DELETE` | `/api/resources/:id/bookmark` | ✓ | Remove a bookmark |
-
-### Clubs
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/clubs` | — | List public clubs |
-| `POST` | `/api/clubs` | ✓ | Create a club |
-| `GET` | `/api/clubs/:slug` | — | Get club details and members |
-| `DELETE` | `/api/clubs/:id` | ✓ | Delete a club (owner only) |
-| `POST` | `/api/clubs/:slug/join` | ✓ | Join a club |
-| `DELETE` | `/api/clubs/:slug/leave` | ✓ | Leave a club |
-| `GET` | `/api/clubs/:slug/discussions` | — | List discussions in a club |
-| `POST` | `/api/clubs/:slug/discussions` | ✓ | Create a new discussion |
-
-### Comments
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/resources/:id/comments` | — | Get comments on a resource |
-| `POST` | `/api/resources/:id/comments` | ✓ | Post a comment (supports `parentId` for threading) |
-| `DELETE` | `/api/comments/:id` | ✓ | Delete own comment |
-
-### Notifications
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/notifications` | ✓ | Get notifications for the authenticated user |
-| `PATCH` | `/api/notifications/:id/read` | ✓ | Mark a notification as read |
-| `PATCH` | `/api/notifications/read-all` | ✓ | Mark all notifications as read |
-
-### Payments (Stripe)
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `POST` | `/api/payments/checkout` | ✓ | Create a Stripe Checkout session for a subscription tier |
-| `POST` | `/api/payments/portal` | ✓ | Create a Stripe Billing Portal session |
-| `GET` | `/api/payments/subscription` | ✓ | Get the current user's subscription status |
-| `POST` | `/api/payments/webhook` | — | Stripe webhook endpoint (raw body, no CSRF) |
-
-### Categories & Tags
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/api/categories` | — | List all categories (tree structure) |
-| `GET` | `/api/tags` | — | List all tags |
-
-### Metrics
-
-| Method | Path | Auth | Description |
-|---|---|---|---|
-| `GET` | `/metrics` | — | Prometheus metrics scrape endpoint |
-| `GET` | `/api/metrics/live` | Admin | Live performance metrics |
-| `GET` | `/api/metrics/history` | Admin | Historical metric snapshots |
-| `GET` | `/api/metrics/alerts` | Admin | Current alert threshold state |
-
-### Health
-
-| Method | Path | Description |
+| Area | Base path | Notes |
 |---|---|---|
-| `GET` | `/health` | Returns `{ status: "ok", env: "..." }` |
-| `GET` | `/api/csrf-token` | Returns a CSRF token — call this before any mutating request |
+| Auth | `/api/auth` | Register, verify email, sign in, refresh, password reset, Google and GitHub OAuth, two-step staff sign-in |
+| Taxonomy | `/api/taxonomy`, `/api/categories` | Levels, curricula, subject tree, languages |
+| Resources | `/api/resources` | List with filters, search, upload, edit, reviews, bookmarks, comments, reports |
+| Reading | `/api/progress`, `/api/lists` | Progress tracking and reading lists |
+| Community | `/api/clubs`, `/api/users`, `/api/comments`, `/api/notifications` | Clubs and discussions, profiles, following, notifications |
+| Payments | `/api/payments` | Stripe checkout, billing portal, webhook |
+| Admin | `/api/admin` | Moderation queue, users, categories, tags, staff, reports, audit log, quarantine |
+| Metrics | `/metrics` | Prometheus scrape and admin dashboard data |
 
 ---
 
@@ -559,22 +504,35 @@ The admin dashboard is accessible at `/admin` and is protected by the two-step l
 
 ### Staff invite flow
 
-Admins can invite new moderators or admins by email from `/admin/staff`. The invitee receives an email with a signed invite link that leads to `/admin/accept-invite`, where they set their password and activate their account. Invites expire after 24 hours.
+Admins can invite new moderators or admins by email from `/admin/staff`. The invitee receives an email with a signed invite link that leads to `/admin/accept-invite`, where they set their password and activate their account. Invites expire after 48 hours. If the email already belongs to an account, that account is promoted straight away with no acceptance step.
 
 ---
 
 ## 🧪 Running Tests
+
+### Unit tests (Jest)
 
 ```bash
 cd openshelf-api
 npm test
 ```
 
-Tests use **Jest** and **Supertest** against the Express app. The test environment mocks Meilisearch and uses an isolated database connection. The test suite covers health checks and CSRF token validation.
+Tests use **Jest** and **Supertest** against the Express app and cover the health check and CSRF token. They import the whole app, so they need an `.env`: copy `.env.example` and fill in at least `DATABASE_URL`, the JWT and cookie secrets, and any non-empty `GOOGLE_CLIENT_ID` and `GITHUB_CLIENT_ID` (Passport refuses to start without them). Jest also prints a warning that a worker didn't exit cleanly because something in the app keeps a handle open. The tests still pass.
+
+### API tests (Postman)
+
+The **OpenShelf** Postman collection exercises every endpoint end to end: about 150 requests in 13 folders, each with tests, plus an **OpenShelf · Local** environment. The collection fetches CSRF tokens itself and keeps the session in Postman's cookie jar.
+
+1. Start the API against a seeded database.
+2. Select **OpenShelf · Local** and check `baseUrl` (default `http://localhost:4000`).
+3. Run the collection. It registers a throwaway member, creates its own data and cleans most of it up.
+
+The Admin folder skips itself until a staff session exists. To run it: set `adminPassword`, run once so **Admin sign-in · step 1** emails a code, paste the code into `adminOtp`, and run the Admin folder again. Uploads, Stripe and the destructive staff actions are off until you set `runUploads`, `runPayments` or `runDestructive` to `true`.
+
+To run it in CI or a terminal, export the collection and environment from Postman and use Newman:
 
 ```bash
-# Run tests in watch mode during development
-npx jest --watch
+npx newman run OpenShelf.postman_collection.json -e OpenShelf-Local.postman_environment.json
 ```
 
 ---
@@ -582,8 +540,8 @@ npx jest --watch
 ## 🔒 Security Notes
 
 - **CSRF protection** — The Double Submit Cookie pattern is applied to all mutating API endpoints. Every frontend request fetches a `csrfToken` from `GET /api/csrf-token` and sends it as the `x-csrf-token` header. The Stripe webhook endpoint is explicitly exempted.
-- **Rate limiting** — Auth endpoints are rate-limited: 10 requests / 15 min for registration and login, 5 requests / hour for admin login, 10 OTP attempts / 30 min.
-- **JWT storage** — Access tokens are stored in `HttpOnly`, `Secure` cookies (not `localStorage`). Refresh tokens are hashed in the database.
+- **Rate limiting** — Auth endpoints are configured with per-IP limits: 10 requests / 15 min for registration and login, 5 requests / hour for admin login, 10 OTP attempts / 30 min. The key generator is currently broken, so these limits do not trip; see Known issues in [`docs/API.md`](openshelf-api/docs/API.md#known-issues).
+- **JWT storage** — Access tokens are stored in `HttpOnly` cookies (not `localStorage`), marked `Secure` and `SameSite=Strict` in production. Refresh tokens are hashed in the database.
 - **Admin 2FA** — Admin login requires a two-step flow: password + a time-limited email OTP.
 - **Virus scanning** — Every uploaded file is queued for ClamAV scanning immediately after upload. Until the scan completes, resources remain in a `PENDING` scan state. Infected files are moved to quarantine storage and the resource is flagged in the admin panel.
 - **File type validation** — MIME types are validated from the file's actual bytes using `file-type`, not just the file extension.
@@ -594,7 +552,7 @@ npx jest --watch
 
 ## 📊 Monitoring & Alerting
 
-OpenShelf exposes a Prometheus-compatible `/metrics` endpoint and captures minute-by-minute metric snapshots in the database.
+OpenShelf exposes a Prometheus scrape endpoint at `/metrics/prometheus` (send `METRICS_TOKEN` in the `x-metrics-token` header) and captures minute-by-minute metric snapshots in the database.
 
 ### Alert thresholds
 
@@ -682,7 +640,7 @@ Contributions are welcome. Please follow these steps:
 
 ### Code conventions
 
-- **API:** CommonJS modules, camelCase throughout, `authenticate` always followed by `authorize` in route middleware chains. Use `cuid()` for all new IDs.
+- **API:** ES modules (`"type": "module"`), camelCase throughout, `authenticate` always followed by `authorize` in route middleware chains. Use `cuid()` for all new IDs.
 - **Frontend:** TypeScript strict mode. Components live in `src/components/`, pages in `src/app/`. Avoid putting business logic directly in page components — extract it into components or hooks.
 - **Database:** Always create a migration for schema changes. Never edit existing migration files.
 
